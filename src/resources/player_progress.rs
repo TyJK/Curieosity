@@ -26,8 +26,9 @@ use crate::GameData;
 
 /// The save format this build writes. 1 was the first format (no version field); 2 adds
 /// the version, the game version that wrote it, and the dormant lists. (The journal of
-/// past notifications came later as an optional field: older saves simply have none.)
-pub const SAVE_VERSION: u32 = 2;
+/// past notifications came later as an optional field: older saves simply have none.) 3 adds
+/// the reactions run in the lab; an older save has none, and they are inferred once on load.
+pub const SAVE_VERSION: u32 = 3;
 
 /// Seconds after the last change before the save is written (changes come in bursts:
 /// a reaction, its discoveries, a milestone and its grants).
@@ -57,12 +58,41 @@ pub struct PlayerProgress {
     pub goals: Vec<u32>,
     /// substances pinned to the front of the shelf, in the order they were pinned
     pub pinned: Vec<u32>,
+    /// the reactions run in the lab, by `Reaction::key`: a step is done only once it has
+    /// been run here, not because its products turned up some other way
+    pub made: HashSet<String>,
 }
 
 impl PlayerProgress {
     /// Returns true if this id was newly discovered (wasn't already known).
     pub fn discover(&mut self, id: u32) -> bool {
         self.discovered.insert(id)
+    }
+
+    /// Whether this reaction has been run in the lab.
+    pub fn has_made(&self, r: &crate::data::reactions::Reaction) -> bool {
+        self.made.contains(&r.key())
+    }
+
+    /// Notes a reaction as run. Returns true the first time.
+    pub fn record_made(&mut self, r: &crate::data::reactions::Reaction) -> bool {
+        self.made.insert(r.key())
+    }
+
+    /// Counts as run every reaction whose vessel `unlocked` allows and whose reactants and
+    /// products are all known: the best guess at what was run before saves kept a list. It
+    /// leaves out a recipe in a vessel not yet unlocked, and a step through an intermediate
+    /// not yet found, which the old guess (products known) counted as done.
+    pub fn infer_made(&mut self, db: &RecipeDatabase, unlocked: impl Fn(&ProcessType) -> bool) {
+        let d = &self.discovered;
+        let keys: Vec<String> = db
+            .authored
+            .iter()
+            .filter(|r| unlocked(&r.process))
+            .filter(|r| r.reactants.iter().chain(&r.products).all(|s| d.contains(&s.substance_id)))
+            .map(|r| r.key())
+            .collect();
+        self.made.extend(keys);
     }
 
     /// How recent each discovery is: higher is newer.
@@ -135,6 +165,8 @@ pub struct SaveData {
     pub goals: Vec<u32>,
     /// substances pinned to the front of the shelf (empty in older saves)
     pub pinned: Vec<u32>,
+    /// the reactions run in the lab, by `Reaction::key` (None in saves older than format 3)
+    pub made: Option<Vec<String>>,
 }
 
 /// A vessel as written in a save: a bare name such as `Fire`. Read by name, so a vessel
@@ -189,6 +221,8 @@ struct SaveFile {
     order: Vec<u32>,
     goals: Vec<u32>,
     pinned: Vec<u32>,
+    // written as `Some([...])`: a save without it (any before format 3) kept no list
+    made: Option<Vec<String>>,
     // (a save from the build that kept a free-play score has a `score` too: it is passed
     // over, since only challenges are scored now)
 }
@@ -206,6 +240,7 @@ struct SaveOut<'a> {
     order: &'a [u32],
     goals: &'a [u32],
     pinned: &'a [u32],
+    made: Option<&'a [String]>,
 }
 
 impl SaveData {
@@ -224,6 +259,7 @@ impl SaveData {
             order: file.order,
             goals: file.goals,
             pinned: file.pinned,
+            made: file.made,
         };
         for VesselName(name) in file.unlocked {
             match ron::from_str::<ProcessType>(&name) {
@@ -240,7 +276,8 @@ impl SaveData {
             }
         }
         save.dormant_vessels = still;
-        // Upgrades between formats go here, oldest first. 1 -> 2 changes no data.
+        // Upgrades between formats go here, oldest first. 1 -> 2 changes no data; 2 -> 3
+        // infers the reactions run, on load, where the recipes are known (`infer_made`).
         Ok(save)
     }
 
@@ -282,6 +319,7 @@ impl SaveData {
             order: &self.order,
             goals: &self.goals,
             pinned: &self.pinned,
+            made: Some(self.made.as_deref().unwrap_or_default()),
         };
         ron::ser::to_string_pretty(&out, ron::ser::PrettyConfig::default().compact_arrays(true)).unwrap_or_default()
     }
@@ -413,6 +451,7 @@ pub fn load_or_seed_progress_system(
     let outcome = if persistence.0 { read_progress(&path) } else { ReadOutcome::Missing };
     let seed = |progress: &mut PlayerProgress| {
         progress.discovered = db.start.iter().copied().collect();
+        progress.made.clear();
         info!("New game: {} starting substances.", progress.discovered.len());
     };
     match outcome {
@@ -446,6 +485,14 @@ pub fn load_or_seed_progress_system(
             *journal = Journal::from_pairs(&save.journal);
             for p in save.unlocked {
                 unlocks.0.insert(p);
+            }
+            match &save.made {
+                Some(made) => progress.made = made.iter().cloned().collect(),
+                None => {
+                    let u = &unlocks.0;
+                    progress.infer_made(&db, |p| u.contains(p));
+                    info!("A save from before reactions were recorded: {} counted as run.", progress.made.len());
+                }
             }
             info!(
                 "Loaded save (format {from}): {} discoveries, {} set aside for later content.",
@@ -580,6 +627,11 @@ pub fn current_save(progress: &PlayerProgress, unlocks: &ProcessUnlocks, journal
         order: progress.order.clone(),
         goals: progress.goals.clone(),
         pinned: progress.pinned.clone(),
+        made: Some({
+            let mut made: Vec<String> = progress.made.iter().cloned().collect();
+            made.sort();
+            made
+        }),
     }
 }
 
@@ -604,6 +656,7 @@ pub fn reset_progress(
     progress.dormant_vessels.clear();
     progress.goals.clear();
     progress.pinned.clear();
+    progress.made.clear();
     *unlocks = ProcessUnlocks::default();
     fired.fired.clear();
     fired.primed = true;
@@ -671,6 +724,21 @@ mod tests {
             SaveData { version: SAVE_VERSION, discovered: vec![1, 5, 8], pinned: vec![8, 1], ..Default::default() };
         assert_eq!(SaveData::parse(&save.to_text()).unwrap().pinned, vec![8, 1]);
         assert!(SaveData::parse("(discovered:[1],unlocked:[Mix])").unwrap().pinned.is_empty());
+    }
+
+    #[test]
+    fn reactions_run_are_saved_and_older_saves_have_none() {
+        let made = vec!["Heat:1012".to_string(), "Mix:1003+1007".to_string()];
+        let save = SaveData {
+            version: SAVE_VERSION,
+            discovered: vec![1, 5, 8],
+            made: Some(made.clone()),
+            ..Default::default()
+        };
+        assert_eq!(SaveData::parse(&save.to_text()).unwrap().made, Some(made));
+        // format 2 kept no list, so the load has to infer one
+        assert_eq!(SaveData::parse("(version:2,discovered:[1],unlocked:[Mix])").unwrap().made, None);
+        assert_eq!(SaveData::parse("(discovered:[1],unlocked:[Mix])").unwrap().made, None);
     }
 
     #[test]

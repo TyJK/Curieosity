@@ -202,10 +202,11 @@ pub fn goal_of(r: &Reaction, progress: &PlayerProgress) -> Option<u32> {
 /// How many goals the player can hold at once; a new one past this lets the last go.
 pub const MAX_GOALS: usize = 3;
 
-/// Done (every product found), ready (vessel unlocked and every reactant found) or locked.
+/// Done (run in the lab), ready (vessel unlocked and every reactant found) or locked.
 /// Unrevealed, ready and not-ready steps whose vessel is unlocked look the same (Open).
+/// A step whose products all turned up some other way is not done: it was never run.
 pub fn node_state(r: &Reaction, progress: &PlayerProgress, unlocks: &ProcessUnlocks, reveal: bool) -> NodeState {
-    if r.products.iter().all(|p| progress.discovered.contains(&p.substance_id)) {
+    if progress.has_made(r) {
         return NodeState::Completed;
     }
     let vessel = unlocks.0.contains(&r.process);
@@ -355,32 +356,35 @@ pub fn spawn_tech_tree(mut commands: Commands, fonts: Res<UiFonts>, assets: Res<
                     Node { align_items: AlignItems::Center, column_gap: Val::Px(18.0), ..default() },
                 ))
                 .with_children(|r| {
-                    // legend
-                    r.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(14.0), ..default() })
-                        .with_children(|lg| {
-                            for s in [NodeState::Completed, NodeState::Available, NodeState::Open, NodeState::Locked] {
-                                lg.spawn((
-                                    TechLegendItem(s),
-                                    Node {
-                                        align_items: AlignItems::Center,
-                                        column_gap: Val::Px(6.0),
-                                        // tech_legend_system shows Ready or Not made yet
-                                        display: if s == NodeState::Available { Display::None } else { Display::Flex },
-                                        ..default()
-                                    },
-                                ))
-                                .with_children(|i| {
-                                    i.spawn(theme::icon(assets, state_icon(s), 14.0, state_accent(s)));
-                                    i.spawn(theme::label(
-                                        fonts,
-                                        state_label(s),
-                                        theme::XS,
-                                        Weight::Semibold,
-                                        theme::TEXT_2,
-                                    ));
-                                });
-                            }
-                        });
+                    // legend: on a narrow screen its items flow onto a second line, each whole
+                    r.spawn(Node {
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(14.0),
+                        row_gap: Val::Px(4.0),
+                        flex_wrap: FlexWrap::Wrap,
+                        ..default()
+                    })
+                    .with_children(|lg| {
+                        for s in [NodeState::Completed, NodeState::Available, NodeState::Open, NodeState::Locked] {
+                            lg.spawn((
+                                TechLegendItem(s),
+                                Node {
+                                    align_items: AlignItems::Center,
+                                    column_gap: Val::Px(6.0),
+                                    // tech_legend_system shows Ready or Not made yet
+                                    display: if s == NodeState::Available { Display::None } else { Display::Flex },
+                                    ..default()
+                                },
+                            ))
+                            .with_children(|i| {
+                                i.spawn(theme::icon(assets, state_icon(s), 14.0, state_accent(s)));
+                                i.spawn((
+                                    theme::label(fonts, state_label(s), theme::XS, Weight::Semibold, theme::TEXT_2),
+                                    TextLayout::no_wrap(),
+                                ));
+                            });
+                        }
+                    });
                     // segmented Graph / List
                     r.spawn((
                         Node {

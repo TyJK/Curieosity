@@ -436,3 +436,136 @@ pub fn view_root(z: i32) -> impl Bundle {
 
 /// Process colours, shared by vessels, tabs and chips.
 pub use crate::systems::reaction_check::process_color;
+
+// --- rows that give way ----------------------------------------------------------------------
+/// A row that keeps to its width: when its parts at their narrowest are wider than it, the
+/// `GivesWay` parts inside it are hidden, lowest rank first (a button keeps its icon and
+/// drops its word, the logo goes); once there is room again (their widths are remembered
+/// from when they last showed) they come back, the last hidden first. Measured from the
+/// laid-out sizes, so the screen, the interface size and the words in it all count.
+#[derive(Component, Default)]
+pub struct FitRow {
+    /// the ranks hidden, in the order they were
+    hidden: Vec<u8>,
+    /// the width each hidden rank gave back
+    gave: Vec<f32>,
+}
+
+/// Something a FitRow can do without: hidden when the row can't hold it, lowest rank first.
+/// Nothing else may show or hide it.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct GivesWay(pub u8);
+
+/// A part of a FitRow that shrinks with the room it has (a search box): counted at this
+/// width, its narrowest.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct Shrinks(pub f32);
+
+type FitPart<'a> = (&'a ComputedNode, &'a Node, Option<&'a Children>, Option<&'a Shrinks>, Option<&'a GivesWay>);
+
+/// The width a part needs: a shrinking part its narrowest; one that grows to fill (a spacer, a
+/// group that takes up the slack) what its contents need; anything else as laid out.
+fn natural_width(e: Entity, parts: &Query<FitPart, Without<FitRow>>) -> f32 {
+    let Ok((cn, node, kids, shrinks, _)) = parts.get(e) else { return 0.0 };
+    if let Some(s) = shrinks {
+        return s.0;
+    }
+    if node.flex_grow > 0.0 {
+        return kids.map_or(0.0, |k| row_need(node, k, parts));
+    }
+    cn.size.x * cn.inverse_scale_factor()
+}
+
+fn px(v: Val) -> f32 {
+    if let Val::Px(p) = v {
+        p
+    } else {
+        0.0
+    }
+}
+
+/// What a row's shown parts need, side by side, with its padding and gaps.
+fn row_need(node: &Node, kids: &Children, parts: &Query<FitPart, Without<FitRow>>) -> f32 {
+    let mut need = px(node.padding.left) + px(node.padding.right);
+    let mut shown = 0;
+    for k in kids.iter() {
+        let Ok((_, n, ..)) = parts.get(k) else { continue };
+        if n.display == Display::None || n.position_type == PositionType::Absolute {
+            continue;
+        }
+        shown += 1;
+        need += px(n.margin.left) + px(n.margin.right) + natural_width(k, parts);
+    }
+    need + px(node.column_gap) * (shown.max(1) - 1) as f32
+}
+
+/// The GivesWay parts under a row: (part, rank, width it takes, shown). Nothing under a
+/// hidden part counts.
+fn giving_parts(row: &Children, parts: &Query<FitPart, Without<FitRow>>) -> Vec<(Entity, u8, f32, bool)> {
+    let mut out = Vec::new();
+    let mut stack: Vec<(Entity, f32)> = row.iter().map(|e| (e, 0.0)).collect();
+    while let Some((e, gap)) = stack.pop() {
+        let Ok((cn, n, kids, _, gives)) = parts.get(e) else { continue };
+        let shown = n.display != Display::None;
+        if let Some(g) = gives {
+            out.push((
+                e,
+                g.0,
+                cn.size.x * cn.inverse_scale_factor() + gap + px(n.margin.left) + px(n.margin.right),
+                shown,
+            ));
+            continue;
+        }
+        if shown {
+            let inner = px(n.column_gap);
+            stack.extend(kids.into_iter().flat_map(|k| k.iter()).map(|k| (k, inner)));
+        }
+    }
+    out
+}
+
+/// Keeps every FitRow within its width (see FitRow). One rank changes a frame: the layout
+/// settles before the next is weighed.
+pub fn fit_rows_system(
+    mut rows: Query<(&mut FitRow, &ComputedNode, &Node, &Children)>,
+    mut set: ParamSet<(Query<FitPart, Without<FitRow>>, Query<&mut Node, (With<GivesWay>, Without<FitRow>)>)>,
+) {
+    for (mut fit, cn, node, kids) in &mut rows {
+        let width = cn.size.x * cn.inverse_scale_factor();
+        if width < 1.0 {
+            continue;
+        }
+        let (need, giving) = {
+            let parts = set.p0();
+            (row_need(node, kids, &parts), giving_parts(kids, &parts))
+        };
+        let mut change: Option<(u8, Display)> = None;
+        if need > width + 0.5 {
+            // the lowest rank still showing gives way
+            let lowest = giving.iter().filter(|g| g.3 && !fit.hidden.contains(&g.1)).map(|g| g.1).min();
+            if let Some(rank) = lowest {
+                let gave: f32 = giving.iter().filter(|g| g.1 == rank && g.3).map(|g| g.2).sum();
+                fit.hidden.push(rank);
+                fit.gave.push(gave);
+                change = Some((rank, Display::None));
+            }
+        } else if let (Some(&rank), Some(&gave)) = (fit.hidden.last(), fit.gave.last()) {
+            if need + gave <= width - 4.0 {
+                fit.hidden.pop();
+                fit.gave.pop();
+                change = Some((rank, Display::Flex));
+            }
+        }
+        if let Some((rank, d)) = change {
+            let targets: Vec<Entity> = giving.iter().filter(|g| g.1 == rank).map(|g| g.0).collect();
+            let mut nodes = set.p1();
+            for e in targets {
+                if let Ok(mut n) = nodes.get_mut(e) {
+                    if n.display != d {
+                        n.display = d;
+                    }
+                }
+            }
+        }
+    }
+}

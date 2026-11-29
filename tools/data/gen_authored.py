@@ -755,7 +755,10 @@ def write_substances(content, used_keys, out_path):
             f.append(f"name: {q(s.name)}")
         f.append(f"formula: {q(s.formula)}")
         f.append(f"state: {s.state}")
-        if not s.lib:
+        # a mixture ("mixture", "N2+O2+Ar") or a typical makeup ("~C100H75O6NS") has no molar
+        # mass: the formula it balances as is a stand-in, and its mass would mislead
+        definite = s.formula != "mixture" and "+" not in s.formula and not s.formula.startswith("~")
+        if not s.lib and definite:
             mm = molar_mass(s.balance or s.formula)
             if mm:
                 f.append(f"molar_mass_g_mol: {num(mm)}")

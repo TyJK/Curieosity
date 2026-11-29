@@ -47,7 +47,7 @@ use crate::{
     systems::{
         achievements::AchievementsPlugin,
         autoplay::{AutoplayConfig, AutoplayPlugin, GameEvent},
-        discovery::discovery_system,
+        discovery::{discovery_system, made_reactions_system},
         drag_drop::DragDropPlugin,
         link_renderer::draw_links_system,
         reaction_check::{
@@ -204,7 +204,12 @@ pub fn run() -> AppExit {
             Update,
             (
                 (populate_inventory_system, crate::ui::inventory::shelf_window_system).chain(),
-                (crate::platform::keyboard_inset_system, crate::ui::inventory::fit_dock_system).chain(),
+                (
+                    crate::platform::keyboard_inset_system,
+                    crate::ui::inventory::fit_dock_system,
+                    crate::ui::theme::fit_rows_system,
+                )
+                    .chain(),
                 (category_tab_system, crate::ui::inventory::shelf_menu_system).chain(),
                 crate::ui::inventory::shelf_search_system,
                 (shelf_hover_system, crate::ui::inventory::shelf_pin_badge_system),
@@ -217,6 +222,7 @@ pub fn run() -> AppExit {
                 place_vessel_system,
                 (
                     reaction_check_system,
+                    made_reactions_system,
                     handle_reaction_timers_system,
                     ApplyDeferred,
                     propagate_products_system,

@@ -41,6 +41,41 @@ pub struct Pages {
     pub name_terms: HashMap<u32, Vec<String>>,
     /// substance id -> its NFPA 704 ratings, from its article's Chembox
     pub safety: HashMap<u32, Nfpa>,
+    /// substance id -> its GHS classification, from its article's Chembox
+    pub ghs: HashMap<u32, Ghs>,
+    /// what each hazard statement code the classifications use says (the UN GHS's words)
+    pub hazard_statements: HashMap<String, String>,
+    /// the substances whose ratings cite a source for the powder: a fine powder burns and
+    /// reacts where a solid piece of the same stuff doesn't
+    pub powder_ratings: Vec<u32>,
+}
+
+/// A GHS classification: the signal word ("Danger" is the more severe, "Warning" the
+/// lesser), the pictograms by their GHS number (1 to 9), and the hazard statements by code.
+#[derive(Debug, Deserialize, Clone, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct Ghs {
+    pub signal: Option<String>,
+    pub pictograms: Vec<u8>,
+    pub statements: Vec<String>,
+}
+
+impl Ghs {
+    /// What a pictogram, by its GHS number, warns of.
+    pub fn pictogram_name(n: u8) -> Option<&'static str> {
+        Some(match n {
+            1 => "Explosive",
+            2 => "Flammable",
+            3 => "Oxidizer",
+            4 => "Gas under pressure",
+            5 => "Corrosive",
+            6 => "Acutely toxic",
+            7 => "Harmful",
+            8 => "Health hazard",
+            9 => "Harms the environment",
+            _ => return None,
+        })
+    }
 }
 
 /// The NFPA 704 "fire diamond": three hazards rated 0 (none) to 4 (severe), and a special
@@ -307,6 +342,9 @@ mod tests {
             "Oxide": (term: "Oxide", text: "With oxygen.", url: "u", forms: ["dioxide", "oxide"]),
         },
         substance_terms: { 1: ["Nitrite", "Nitrate"] },
+        ghs: { 1: (signal: Some("Danger"), pictograms: [2, 5], statements: ["H250", "H314"]) },
+        hazard_statements: { "H250": "Catches fire spontaneously if exposed to air", "H314": "Causes severe skin burns and eye damage" },
+        powder_ratings: [1],
     )"#;
 
     #[test]
@@ -344,6 +382,20 @@ mod tests {
             "any case for a lowercase form, exactly as written for 'pH', whole words only, none after a hyphen"
         );
         assert!(p.term_spans("Ünitrite", &keys).is_empty(), "a letter outside ASCII is part of the word");
+    }
+
+    #[test]
+    fn ghs_classifications_read_with_their_statements() {
+        let p: Pages = ron::from_str(SAMPLE).expect("reads");
+        let g = &p.ghs[&1];
+        assert_eq!(g.signal.as_deref(), Some("Danger"));
+        let names: Vec<&str> = g.pictograms.iter().filter_map(|n| Ghs::pictogram_name(*n)).collect();
+        assert_eq!(names, vec!["Flammable", "Corrosive"]);
+        assert!(g.statements.iter().all(|c| p.hazard_statements.contains_key(c)));
+        assert!(p.powder_ratings.contains(&1));
+        // pages.ron from before the classifications still reads
+        let old: Pages = ron::from_str("(safety: { 2: (health: 1, fire: 3, instability: 0) })").expect("reads");
+        assert!(old.ghs.is_empty() && old.powder_ratings.is_empty());
     }
 
     #[test]

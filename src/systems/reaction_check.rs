@@ -75,9 +75,29 @@ const VESSEL_ROW_H: f32 = 370.0;
 /// bench shows (`shown` is its top-left, `view` its size, both in pane units), as many as
 /// fit side by side, and on a bench tall enough for two rows (a phone held upright) on to a
 /// second row. Once the slots are used up the next round sits a little lower.
+/// The bench zoom at which the vessel in slot `count` can sit beside the others: the zoom it
+/// is at when two cards fit across (or this is the first card), else the nearest step out at
+/// which two do. On a phone held upright at a big interface size one card fills the bench,
+/// and a second would land on top of it.
+pub fn zoom_to_fit(count: usize, bench_px: Vec2, zoom: f32) -> f32 {
+    let need = 24.0 + 2.0 * (VESSEL_W + 28.0);
+    if count == 0 || bench_px.x / zoom.max(0.01) >= need {
+        return zoom;
+    }
+    let zooms = crate::systems::drag_drop::ZOOMS;
+    zooms.iter().copied().find(|z| *z < zoom && bench_px.x / z >= need).unwrap_or(zooms[zooms.len() - 1])
+}
+
+/// How much of the bench's top-right corner the zoom control takes, with room around it.
+const ZOOM_PILL_W: f32 = 150.0;
+
 pub fn vessel_slot(count: usize, shown: Vec2, view: Vec2, margin: f32) -> Vec2 {
     let step = VESSEL_W + 28.0;
     let cols = (((view.x - 24.0) / step).floor() as usize).clamp(1, 4);
+    // a row reaching under the zoom control (top right) starts below it, so no card's name
+    // sits under it; not on a short bench, where the card needs every bit of height
+    let under = 24.0 + cols as f32 * step - 28.0 > view.x - ZOOM_PILL_W;
+    let margin = if under && margin >= 24.0 && view.y >= VESSEL_ROW_H + 64.0 { margin.max(64.0) } else { margin };
     let rows = if view.y - margin >= 2.0 * VESSEL_ROW_H { 2 } else { 1 };
     let (col, down) = if rows == 2 {
         let per = cols * 2;
@@ -276,7 +296,7 @@ pub fn place_vessel_system(
     asset_server: Res<AssetServer>,
     mut active: ResMut<crate::systems::drag_drop::ActiveVessel>,
     dock: Res<crate::ui::inventory::Dock>,
-    zoom: Res<crate::systems::drag_drop::BenchZoom>,
+    mut zoom: ResMut<crate::systems::drag_drop::BenchZoom>,
     bench: Query<&ComputedNode, With<crate::components::ui_markers::ReactionCanvasRoot>>,
 ) {
     let Ok((pane, pane_node)) = scrolling_panes.single() else { return };
@@ -289,9 +309,18 @@ pub fn place_vessel_system(
             continue;
         }
         // what the bench shows, in the pane's own units (it may be zoomed)
-        let z = zoom.0.max(0.01);
-        let shown = -crate::systems::drag_drop::pane_offset(pane_node) / z;
-        let view = crate::systems::drag_drop::bench_view(&bench) / z;
+        let px = crate::systems::drag_drop::bench_view(&bench);
+        let old = zoom.0.max(0.01);
+        let mut shown = -crate::systems::drag_drop::pane_offset(pane_node) / old;
+        let z = zoom_to_fit(count, px, old);
+        if (z - old).abs() > 0.001 {
+            // zoomed out so it fits beside the others: the bench keeps its middle where it was
+            // (bench_zoom_system), so that is where the new view starts
+            zoom.0 = z;
+            let middle = px / 2.0;
+            shown = (shown + middle / old - middle / z).max(Vec2::ZERO);
+        }
+        let view = px / z;
         let at = vessel_slot(count, shown, view, margin);
         let card = spawn_vessel_card(&mut commands, pane, &ask.0, vessel_name(&ask.0), at, fonts, &asset_server);
         active.0 = Some(card); // what goes in next goes into the vessel just placed

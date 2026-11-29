@@ -619,12 +619,39 @@ fn a_save_round_trips() {
         goals: vec![313, 110],
         // pinned to the front of the shelf, in the order they were pinned
         pinned: vec![12, 5],
+        // the reactions run in the lab, by vessel and reactants
+        made: Some(vec!["Heat:1012".into(), "Mix:1003+1007".into()]),
     };
     let back = SaveData::parse(&data.to_text()).unwrap();
     assert_eq!(back, data);
     // a save from the build that kept a free-play score still reads
     let older = "(version:3,discovered:[1,5],unlocked:[Mix],score:(points:140,hints_since:2))";
     assert_eq!(SaveData::parse(older).unwrap().discovered, vec![1, 5]);
+}
+
+/// A save from before reactions were recorded counts as run only what could have been: a
+/// recipe whose vessel is unlocked and whose every substance is known. Products alone, or a
+/// vessel not yet built, are not enough.
+#[test]
+fn an_older_save_infers_only_reactions_that_could_have_run() {
+    use chem_alchemy::resources::player_progress::PlayerProgress;
+    let c = content();
+    let bed = c.db.authored.iter().find(|r| r.process == ProcessType::Catalysis).expect("a Catalyst Bed recipe");
+    let mut p = PlayerProgress::default();
+    p.discovered.extend(bed.reactants.iter().chain(&bed.products).map(|s| s.substance_id));
+    p.infer_made(&c.db, |v| matches!(v, ProcessType::Mix | ProcessType::Heat));
+    assert!(!p.has_made(bed), "the Catalyst Bed isn't built yet");
+    p.infer_made(&c.db, |_| true);
+    assert!(p.has_made(bed));
+    // every product known but a reactant missing: never run
+    let mut q = PlayerProgress::default();
+    q.discovered.extend(bed.products.iter().map(|s| s.substance_id));
+    q.infer_made(&c.db, |_| true);
+    assert!(!q.has_made(bed), "products alone don't mean the step was run");
+    // the key ignores reactant order and repeats, as the recipe lookup does
+    let mut flipped = bed.clone();
+    flipped.reactants.reverse();
+    assert_eq!(flipped.key(), bed.key());
 }
 
 /// Every challenge can be made from its kit alone, in its vessels, in its steps' order; each
@@ -954,6 +981,42 @@ fn names_and_safety_diamonds_are_sound() {
     let ethanol = c.subs.0.values().find(|s| s.name == "Ethanol").expect("Ethanol").id;
     let e = pg.safety.get(&ethanol).expect("ethanol's diamond");
     assert_eq!((e.health, e.fire, e.instability), (2, 3, 0));
+    // newer boxes call the third number NFPA-I (instability) instead of NFPA-R
+    let p4 = c.subs.0.values().find(|s| s.name == "White phosphorus").expect("White phosphorus").id;
+    let p = pg.safety.get(&p4).expect("white phosphorus's diamond");
+    assert_eq!((p.health, p.fire, p.instability), (4, 4, 2));
+}
+
+/// Every GHS classification has a pictogram or a statement, its pictograms are GHS's own
+/// nine, its signal word one of the two, and every statement it cites is written out; the
+/// note that ratings are a powder's goes only on elements that are rated.
+#[test]
+fn ghs_classifications_are_sound() {
+    use chem_alchemy::data::pages::Ghs;
+    let c = content();
+    let pg = &c.pages;
+    assert!(pg.ghs.len() > 1000, "only {} GHS classifications", pg.ghs.len());
+    for (id, g) in &pg.ghs {
+        let n = name(c, *id);
+        assert!(c.subs.0.contains_key(id), "a classification for {id}, which isn't in the game");
+        assert!(!(g.pictograms.is_empty() && g.statements.is_empty()), "{n}'s classification is empty");
+        assert!(g.pictograms.iter().all(|p| Ghs::pictogram_name(*p).is_some()), "{n}: {:?}", g.pictograms);
+        assert!(matches!(g.signal.as_deref(), None | Some("Danger") | Some("Warning")), "{n}: {:?}", g.signal);
+        for code in &g.statements {
+            assert!(pg.hazard_statements.contains_key(code), "{n} cites {code}, not written out");
+        }
+    }
+    let p4 = c.subs.0.values().find(|s| s.name == "White phosphorus").expect("White phosphorus").id;
+    let g = pg.ghs.get(&p4).expect("white phosphorus's classification");
+    assert_eq!(g.signal.as_deref(), Some("Danger"));
+    assert!(g.statements.contains(&"H250".to_string()), "it catches fire in air");
+    for id in &pg.powder_ratings {
+        let s = &c.subs.0[id];
+        assert!(s.element_info.is_some(), "{} is rated as a powder but isn't an element", s.name);
+        assert!(pg.safety.contains_key(id) || pg.ghs.contains_key(id));
+    }
+    let w = c.subs.0.values().find(|s| s.name == "Tungsten").expect("Tungsten").id;
+    assert!(pg.powder_ratings.contains(&w), "tungsten's ratings are its powder's");
 }
 
 /// Aiming for a step leads there: from a new game, always making the first thing Hint offers

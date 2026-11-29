@@ -94,9 +94,9 @@ const ROW_GAP: f32 = 6.0;
 /// List ids at and above this are era headings (the base plus the epoch); below, reaction ids.
 const HEADING_BASE: u32 = u32::MAX - 255;
 
+/// The library holds the reactions run in the lab.
 fn known(r: &Reaction, progress: &PlayerProgress) -> bool {
-    r.products.iter().all(|sp| progress.discovered.contains(&sp.substance_id))
-        && r.reactants.iter().all(|sp| progress.discovered.contains(&sp.substance_id))
+    progress.has_made(r)
 }
 
 fn condition_chip(c: &Condition, subs: &Substances) -> (String, Color) {

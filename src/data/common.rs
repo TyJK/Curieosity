@@ -84,7 +84,7 @@ pub const VESSEL_SPECS: &[VesselSpec] = &[
     v("Voltaic Cell", ProcessType::Electrolysis, "Electrolysis", 1, "voltaic_cell", false, "A battery gives a steady electric current, and current can pull compounds apart into their elements."),
     v("Catalyst Bed", ProcessType::Catalysis, "Catalysis", 1, "catalyst_bed", true, "Platinum makes reactions go without being used up (Döbereiner's lamp, 1823), so a bed of catalyst is worth building."),
     v("Polymer Reactor", ProcessType::Polymerize, "Polymer", 1, "polymer_reactor", false, "Vulcanised rubber showed that long chains of molecules are a material of their own; making them on purpose takes a reactor."),
-    v("Blast Furnace", ProcessType::BlastFurnace, "Heat", 3, "blast_furnace", false, "Coke burns hotter than charcoal and is strong enough to carry the weight of a tall furnace's charge: iron by the ton."),
+    v("Blast Furnace", ProcessType::BlastFurnace, "Heat", 3, "blast_furnace", false, "Coke is strong enough to carry the weight of a tall furnace's charge, where charcoal would crush, and coal was plentiful where the forests had run out: iron by the ton."),
     v("Fractionating Column", ProcessType::Column, "Distillation", 2, "column", false, "Coal tar holds many liquids that boil close together; parting out pure benzene takes a tall column."),
     v("Electrolytic Cell", ProcessType::ElectrolyticCell, "Electrolysis", 2, "electrolytic_cell", false, "The dynamo makes electric current by the ton, enough for industrial electrolysis of salt and alumina."),
     v("Centrifuge", ProcessType::Centrifuge, "Separation", 1, "centrifuge", false, "Sugar mills spun their syrup in perforated baskets to throw off the molasses: spinning separates what settles too slowly."),

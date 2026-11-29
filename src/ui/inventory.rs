@@ -354,6 +354,8 @@ pub struct ShelfTitle;
 /// line and the Library button. One row, held either way.
 #[derive(Component)]
 pub struct ShelfHead;
+/// The search box's narrowest: the header gives way around it before it shrinks further.
+const SEARCH_MIN_W: f32 = 110.0;
 
 /// The shelf header's height.
 pub const SHELF_HEAD_H: f32 = 46.0;
@@ -567,6 +569,9 @@ pub fn spawn_inventory_panel(mut commands: Commands, fonts: Res<UiFonts>, assets
             panel
                 .spawn((
                     ShelfHead,
+                    // too narrow for it all, Clear, Library and Pin keep their icons, then the
+                    // title its flask, then the category list its arrow
+                    theme::FitRow::default(),
                     Node {
                         width: Val::Percent(100.0),
                         height: Val::Px(SHELF_HEAD_H),
@@ -588,7 +593,11 @@ pub fn spawn_inventory_panel(mut commands: Commands, fonts: Res<UiFonts>, assets
                     })
                     .with_children(|t| {
                         t.spawn(theme::icon(&assets, "flask", 16.0, theme::CYAN));
-                        t.spawn((ShelfTitle, theme::label(&fonts, "SHELF", theme::XS, Weight::Bold, theme::TEXT_2)));
+                        t.spawn((
+                            ShelfTitle,
+                            theme::GivesWay(2),
+                            theme::label(&fonts, "SHELF", theme::XS, Weight::Bold, theme::TEXT_2),
+                        ));
                     });
                     // the category: a dropdown
                     bar.spawn((
@@ -613,6 +622,7 @@ pub fn spawn_inventory_panel(mut commands: Commands, fonts: Res<UiFonts>, assets
                     .with_children(|b| {
                         b.spawn((
                             ShelfCategoryLabel,
+                            theme::GivesWay(3),
                             theme::label(&fonts, "All", theme::SM, Weight::Semibold, theme::TEXT),
                             TextLayout::no_wrap(),
                             Pickable::IGNORE,
@@ -625,7 +635,7 @@ pub fn spawn_inventory_panel(mut commands: Commands, fonts: Res<UiFonts>, assets
                             theme::Kind::Secondary,
                             Node {
                                 height: Val::Px(34.0),
-                                min_width: Val::Px(110.0),
+                                min_width: Val::Px(SEARCH_MIN_W),
                                 max_width: Val::Px(360.0),
                                 flex_grow: 1.0,
                                 flex_shrink: 1.0,
@@ -637,6 +647,7 @@ pub fn spawn_inventory_panel(mut commands: Commands, fonts: Res<UiFonts>, assets
                             99.0,
                         ),
                         ShelfSearchBox,
+                        theme::Shrinks(SEARCH_MIN_W),
                         crate::ui::onboarding::Tip::Text(
                             "Search the shelf",
                             "Tap and type part of a name or a formula.",
@@ -673,6 +684,7 @@ pub fn spawn_inventory_panel(mut commands: Commands, fonts: Res<UiFonts>, assets
                     .with_children(|x| {
                         x.spawn(theme::icon(&assets, "close", 14.0, theme::TEXT));
                         x.spawn((
+                            theme::GivesWay(1),
                             theme::label(&fonts, "Clear", theme::SM, Weight::Semibold, theme::TEXT),
                             Pickable::IGNORE,
                         ));

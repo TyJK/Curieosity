@@ -8,6 +8,7 @@ use bevy::prelude::*;
 
 use crate::components::{format_formula, InVessel, Ingredient};
 use crate::resources::player_progress::PlayerProgress;
+use crate::resources::recipe_database::RecipeDatabase;
 use crate::systems::autoplay::GameEvent;
 use crate::ui::toasts::{ToastKind, Toasts};
 
@@ -32,6 +33,32 @@ pub fn discovery_system(
                 ToastKind::Discovery,
                 format!("New discovery: {}  ({})", ingredient.name, format_formula(&ingredient.formula)),
             );
+        }
+    }
+}
+
+/// Notes each reaction run in a vessel, so the tech tree, the codex and the library mark a
+/// step done because it was run here, not because its products turned up some other way.
+pub fn made_reactions_system(
+    mut events: MessageReader<GameEvent>,
+    db: Option<Res<RecipeDatabase>>,
+    mut progress: ResMut<PlayerProgress>,
+) {
+    let Some(db) = db else {
+        events.clear();
+        return;
+    };
+    for ev in events.read() {
+        let GameEvent::Reacted { reaction_id, .. } = ev else { continue };
+        if !progress.ready {
+            continue;
+        }
+        let found = db.authored.iter().find(|r| r.id == *reaction_id);
+        let found = found.or_else(|| db.map.values().find(|r| r.id == *reaction_id));
+        if let Some(r) = found {
+            if !progress.has_made(r) {
+                progress.record_made(r);
+            }
         }
     }
 }

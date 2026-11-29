@@ -350,6 +350,7 @@ fn challenge_flow_system(
         progress.discovered = c.kit.iter().chain(c.decoys.iter()).copied().collect();
         progress.order.clear();
         progress.goals.clear();
+        progress.made.clear();
         let mut vessels: Vec<ProcessType> = c.vessels.clone();
         for extra in [ProcessType::Mix, ProcessType::Heat] {
             if !vessels.contains(&extra) {
@@ -384,6 +385,7 @@ pub fn restore(save: &SaveData, progress: &mut PlayerProgress, unlocks: &mut Pro
     progress.goals = save.goals.clone();
     progress.dormant = save.dormant.clone();
     progress.dormant_vessels = save.dormant_vessels.clone();
+    progress.made = save.made.iter().flatten().cloned().collect();
     unlocks.0 = save.unlocked.iter().cloned().collect();
     *journal = Journal::from_pairs(&save.journal);
 }
