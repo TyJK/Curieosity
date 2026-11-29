@@ -452,6 +452,11 @@ def unwiki(v):
             rep = "; ".join(a.lstrip("* ").strip() for a in plain if a.strip())
         elif n in ("nowrap", "nobr", "chem", "chem2", "ce", "small", "abbr", "lang", "nowrap begin"):
             rep = "".join(plain[:1] if n in ("abbr", "lang") else plain)
+        elif n in ("convert", "cvt") and len(plain) > 3 and plain[1].strip() in ("-", "–", "to", "and", "or"):
+            # a range, {{convert|189|-|191|C|F K}}: both ends, then the unit
+            unit = plain[3].strip()
+            unit = "°" + unit if unit in ("C", "F") else unit
+            rep = f"{plain[0].strip()}–{plain[2].strip()} {unit}"
         elif n in ("val", "convert", "cvt"):
             unit = named.get("u") or named.get("ul") or (plain[1] if len(plain) > 1 and n != "val" else "")
             unit = "°" + unit if unit.strip() in ("C", "F") else unit
@@ -495,17 +500,24 @@ def first_number(v):
     return float(m.group(1)) if m else None
 
 
-def infobox_temp(p, what):
-    """(°C or None, note) for 'melting' or 'boiling' from an infobox's parameters."""
+def infobox_temp(p, what, any_pressure=False):
+    """(°C or None, note) for 'melting' or 'boiling' from an infobox's parameters. A value the
+    infobox gives only at a lower pressure is (None, "reduced"), unless any_pressure."""
     key = {"melting": "meltingpt", "boiling": "boilingpt"}[what]
     alt = {"melting": "meltingpoint", "boiling": "boilingpoint"}[what]
     notes = " ".join(p.get(k, "") for k in (key + "notes", alt + "notes", what + "notes", key, alt, key + "c",
                                             alt + "c", what + "high"))
     note = None
-    if re.search(r"decompos", notes, re.I):
+    if re.search(r"\(\s*decompos\w*\s+(?:at|above)\s+[-−]?\d", notes, re.I) and re.match(r"\s*[-−]?\d", p.get(key, "")):
+        # "38 °C (decomposes at 450 °C)": it boils at 38; the value stands
+        note = None
+    elif re.search(r"decompos", notes, re.I):
         note = "decomposes"
     elif re.search(r"sublim", notes, re.I):
         note = "sublimes"
+    if not any_pressure and low_pressure(p, what):
+        # given only at a lower pressure: not the value at normal pressure
+        return None, note or "reduced"
     for suffix, conv in (("c", lambda x: x), ("k", lambda x: x - 273.15), ("f", lambda x: (x - 32) * 5 / 9)):
         for k in (key + suffix, alt + suffix, f"{alt}{suffix}"):
             if p.get(k):
@@ -514,6 +526,8 @@ def infobox_temp(p, what):
                     return conv(n), note
     raw = p.get(key) or ""
     if raw:
+        # read through its templates ({{cvt|600|C|F K}}) and spaces (&nbsp;) first
+        raw = (unwiki(raw) or raw).replace("˚", "°")
         m = re.search(r"(-?\d+(?:\.\d+)?)\s*(?:°|&deg;)?\s*([CFK])\b", one_end(raw).replace(",", ""))
         if m:
             n, u = float(m.group(1)), m.group(2)
@@ -529,6 +543,54 @@ def infobox_temp(p, what):
         if n is not None and not re.search(r"[A-Za-z]{3,}", unwiki(raw) or ""):
             return n, note
     return None, note
+
+
+def low_pressure(p, what):
+    """The pressure ("16 mmHg") a melting or boiling point is given at in an infobox, when it
+    isn't the normal one; else None."""
+    key = {"melting": "meltingpt", "boiling": "boilingpt"}[what]
+    alt = {"melting": "meltingpoint", "boiling": "boilingpoint"}[what]
+    for k in (key, alt, key + "c", alt + "c", key + "notes", alt + "notes"):
+        got = reduced_pressure(p.get(k, ""))
+        if got:
+            return got
+    return None
+
+
+def liquid_density(v):
+    """The liquid's density from a density list that gives the gas's first ("0.86 kg/m3 (gas)
+    ... 0.6819 g/cm3 at −33.3 °C (liquid)"), in g/cm3; None when it gives none."""
+    v = re.sub(r"^\s*\{\{\s*(?:ubli?|plainlist|unbulleted list)\s*\|", "", v or "", flags=re.I)
+    for part in re.split(r"<br\s*/?>|\n|\|", v):
+        if not re.search(r"\bliq", part, re.I):
+            continue
+        n = first_number(part)
+        if n is None:
+            continue
+        if re.search(r"kg\s*/\s*m|g\s*/\s*(?:L|l|dm)\b", part):
+            n /= 1000.0
+        if 0.05 < n < 30:
+            return n
+    return None
+
+
+def reduced_pressure(v):
+    """The pressure a temperature's first entry is given at ("229 °C at 16 mmHg", "@10 Torr
+    135 °C", notes "/20 mmHg"), when it isn't the normal one; else None. Only the first entry
+    counts: a list's later ones are other conditions."""
+    v = re.sub(r"^\s*\{\{\s*(?:ubl|plainlist|unbulleted list)\s*\|", "", v or "", flags=re.I)
+    first = re.split(r"<br\s*/?>|\n\s*\||;", v)[0]
+    m = re.search(r"(?:at|@)?\s*([\d.,]+)\s*(?:&nbsp;|\s)*(?:\[\[)?(mmHg|mm Hg|Torr|torr|mbar|hPa|kPa|Pa|atm|bar)\b", first)
+    if not m:
+        return None
+    try:
+        n = float(m.group(1).replace(",", ""))
+    except ValueError:
+        return None
+    unit = m.group(2).replace("mm Hg", "mmHg").replace("torr", "Torr")
+    normal = {"mmHg": 760, "Torr": 760, "mbar": 1013, "hPa": 1013, "kPa": 101.3, "Pa": 101325, "atm": 1,
+              "bar": 1.013}[unit]
+    return f"{m.group(1)} {unit}" if abs(n - normal) / normal > 0.05 else None
 
 
 def infobox_density(p):
@@ -577,11 +639,22 @@ def wd_density(entity):
     return None
 
 
-def facts(page, entity, templates):
-    """Measured values for a substance, the infobox first and Wikidata where it has none."""
+# An infobox that is only a template's name (an element's, "{{Infobox hydrogen}}"), perhaps
+# with a setting or two ("{{Infobox phosphorus|engvar=en-GB}}"): the values are the template's.
+BARE_INFOBOX = re.compile(r"^\{\{\s*(Infobox [^|{}]+?)\s*(?:\|\s*[\w-]+\s*=\s*[\w-]*\s*)*\}\}$", re.I)
+
+
+def is_element_page(page):
+    return any(BARE_INFOBOX.match((b or "").strip()) for b in page.get("infobox") or [])
+
+
+def facts(page, entity, templates, liquefied=False):
+    """Measured values for a substance, the infobox first and Wikidata where it has none.
+    liquefied: a gas kept liquid ("Liquid Neon"), whose density is the liquid's at its
+    boiling point, as an element's infobox gives it beside the gas's."""
     boxes = list(page.get("infobox") or [])
     for b in list(boxes):
-        m = re.match(r"^\{\{\s*(Infobox [^|{}]+?)\s*\}\}$", b.strip(), re.I)
+        m = BARE_INFOBOX.match(b.strip())
         if m:
             t = templates.get("Template:" + m.group(1)[0].upper() + m.group(1)[1:])
             if t:
@@ -596,11 +669,22 @@ def facts(page, entity, templates):
     if mp is None and mnote is None:
         mp = wd_temp(entity, "melting_point")
         src["mp"] = "Wikidata" if mp is not None else None
-    if bp is None and bnote is None:
-        bp = wd_temp(entity, "boiling_point")
+    if bp is None and bnote in (None, "reduced"):
+        w = wd_temp(entity, "boiling_point")
+        low = first_number(p.get("boilingptc") or p.get("boilingpt") or p.get("boilingpoint") or "")
+        if w is not None and bnote == "reduced" and low is not None and abs(w - low) < 10:
+            w = None    # the same figure, its pressure left off
+        bp = w
         src["bp"] = "Wikidata" if bp is not None else None
     out = {"melting_c": mp, "boiling_c": bp, "mnote": mnote, "bnote": bnote, "temp_source": src}
+    if bnote == "reduced" and bp is None:
+        # what the article does say: where it boils at the lower pressure it gives
+        low, _ = infobox_temp(p, "boiling", any_pressure=True)
+        if low is not None:
+            out["boils_low"] = (low, low_pressure(p, "boiling"))
     d = infobox_density(p)
+    if liquefied:
+        d = first_number(p.get("densitygpcm3bp") or "") or liquid_density(p.get("density")) or d
     out["density"] = d if d is not None else wd_density(entity)
     for k, key in (("appearance", "appearance"), ("odor", "odor"), ("odor", "odour")):
         v = fit(unwiki(p.get(key, "")), 120)
@@ -659,6 +743,8 @@ def checked_values(sub, f):
         mp = bp = None
     elif "decomposes" in (mnote, bnote):
         t = f.get("boiling_c") if bnote == "decomposes" else f.get("melting_c")
+        if t is not None and mp is not None and bnote == "decomposes" and mnote is None and t < mp:
+            t = None    # "decomposes (anhydrous); 132 °C (tetrahydrate)": not this form's
         note = f"Decomposes at {fmt_c(t)}" if t is not None else "Decomposes on heating"
         bp = None
         if mnote == "decomposes":
@@ -683,6 +769,9 @@ def checked_values(sub, f):
         mp = None
     if state == "Gas" and bp is not None and bp > 80:
         bp = None
+    if note is None and bp is None and f.get("boils_low"):
+        t, pressure = f["boils_low"]
+        note = f"Boils at {fmt_c(t)} under {pressure}"
     density = f.get("density") if f.get("density") is not None else sub.get("lib_density")
     return {"melting_c": mp, "boiling_c": bp, "density": density, "phase_note": note}
 
@@ -803,15 +892,12 @@ def chembox_smiles(scrape=None):
 NFPA_SPECIAL = {"W": "W", "OX": "OX", "SA": "SA", "W+OX": "W OX", "OX+W": "W OX"}
 
 
-def chembox_nfpa(scrape=None):
-    """id -> (health, fire, instability, special) from the NFPA 704 ratings in the Chembox of
-    each game substance's own article. All three numbers must be there and 0 to 4; special is
-    one of NFPA 704's own (W reacts with water, OX oxidizer, SA simple asphyxiant) or None."""
-    scrape = scrape if scrape is not None else load_scrape(SCRAPE)
-    if not scrape:
-        return {}
+def own_boxes(scrape):
+    """id -> the infoboxes (wikitext, one each) of each game substance's own article (the one
+    choose() confirms as the substance's, never a related subject's): what its safety ratings
+    are read from. An element's article has two: the element's infobox, then a Chembox
+    holding only the hazards."""
     pages, entities = scrape["pages"], scrape["entities"]
-    rx = re.compile(r"\|\s*NFPA-([HFRS])\s*=\s*([^|\n]*)")
     out = {}
     for sid, sub in game_substances().items():
         rec = scrape["subs"].get(sid) or scrape["subs"].get(str(sid))
@@ -820,15 +906,226 @@ def chembox_nfpa(scrape=None):
         page, _, about = choose(current(rec, sub), pages, entities)
         if not page or about is not None:
             continue
-        box = "\n".join(b if isinstance(b, str) else str(b) for b in page.get("infobox") or [])
+        out[int(sid)] = [b if isinstance(b, str) else str(b) for b in page.get("infobox") or []]
+    return out
+
+
+def chembox_nfpa(scrape=None):
+    """id -> (health, fire, instability, special) from the NFPA 704 ratings in the Chembox (or
+    element infobox) of each game substance's own article. All three numbers must be there and
+    0 to 4; the third is NFPA-R in older boxes and NFPA-I (instability, its name since 2006)
+    in newer ones. Special is one of NFPA 704's own (W reacts with water, OX oxidizer, SA
+    simple asphyxiant) or None."""
+    scrape = scrape if scrape is not None else load_scrape(SCRAPE)
+    if not scrape:
+        return {}
+    rx = re.compile(r"\|\s*NFPA-([HFRIS])\s*=\s*([^|\n]*)")
+    out = {}
+    for sid, boxes in own_boxes(scrape).items():
+        box = "\n".join(boxes)
+        # an editor's note (<!-- NFPA-H: Health hazard ... -->) isn't the rating
+        box = re.sub(r"<!--.*?-->", "", box, flags=re.S)
         v = {}
         for k, x in rx.findall(box):
-            v.setdefault(k, re.sub(r"<[^>]+>|\{\{[^{}]*\}\}|\}\}", "", x).strip())
+            x = re.sub(r"<[^>]+>|\{\{[^{}]*\}\}|\}\}", "", x).strip()
+            if x or k not in v:
+                v[k] = x
+        if not re.fullmatch(r"[0-4]", v.get("R", "")):
+            v["R"] = v.get("I", "")
         hfr = [v.get(k, "") for k in "HFR"]
         if not all(re.fullmatch(r"[0-4]", x) for x in hfr):
             continue
         special = NFPA_SPECIAL.get(v.get("S", "").upper().replace(" ", ""))
         out[int(sid)] = (int(hfr[0]), int(hfr[1]), int(hfr[2]), special)
+    return out
+
+
+# The UN GHS hazard statements (and the EU's own additions, EUH), word for word: what a code in
+# a Chembox's HPhrases means. A combined code (H300+H330) is read as its parts.
+HAZARD_STATEMENTS = {
+    "H200": "Unstable explosive",
+    "H201": "Explosive; mass explosion hazard",
+    "H202": "Explosive; severe projection hazard",
+    "H203": "Explosive; fire, blast or projection hazard",
+    "H204": "Fire or projection hazard",
+    "H205": "May mass explode in fire",
+    "H206": "Fire, blast or projection hazard; increased risk of explosion if desensitizing agent is reduced",
+    "H207": "Fire or projection hazard; increased risk of explosion if desensitizing agent is reduced",
+    "H208": "Fire hazard; increased risk of explosion if desensitizing agent is reduced",
+    "H220": "Extremely flammable gas",
+    "H221": "Flammable gas",
+    "H222": "Extremely flammable aerosol",
+    "H223": "Flammable aerosol",
+    "H224": "Extremely flammable liquid and vapour",
+    "H225": "Highly flammable liquid and vapour",
+    "H226": "Flammable liquid and vapour",
+    "H227": "Combustible liquid",
+    "H228": "Flammable solid",
+    "H229": "Pressurized container: may burst if heated",
+    "H230": "May react explosively even in the absence of air",
+    "H231": "May react explosively even in the absence of air at elevated pressure and/or temperature",
+    "H232": "May ignite spontaneously if exposed to air",
+    "H240": "Heating may cause an explosion",
+    "H241": "Heating may cause a fire or explosion",
+    "H242": "Heating may cause a fire",
+    "H250": "Catches fire spontaneously if exposed to air",
+    "H251": "Self-heating; may catch fire",
+    "H252": "Self-heating in large quantities; may catch fire",
+    "H260": "In contact with water releases flammable gases which may ignite spontaneously",
+    "H261": "In contact with water releases flammable gas",
+    "H270": "May cause or intensify fire; oxidizer",
+    "H271": "May cause fire or explosion; strong oxidizer",
+    "H272": "May intensify fire; oxidizer",
+    "H280": "Contains gas under pressure; may explode if heated",
+    "H281": "Contains refrigerated gas; may cause cryogenic burns or injury",
+    "H290": "May be corrosive to metals",
+    "H300": "Fatal if swallowed",
+    "H301": "Toxic if swallowed",
+    "H302": "Harmful if swallowed",
+    "H303": "May be harmful if swallowed",
+    "H304": "May be fatal if swallowed and enters airways",
+    "H305": "May be harmful if swallowed and enters airways",
+    "H310": "Fatal in contact with skin",
+    "H311": "Toxic in contact with skin",
+    "H312": "Harmful in contact with skin",
+    "H313": "May be harmful in contact with skin",
+    "H314": "Causes severe skin burns and eye damage",
+    "H315": "Causes skin irritation",
+    "H316": "Causes mild skin irritation",
+    "H317": "May cause an allergic skin reaction",
+    "H318": "Causes serious eye damage",
+    "H319": "Causes serious eye irritation",
+    "H320": "Causes eye irritation",
+    "H330": "Fatal if inhaled",
+    "H331": "Toxic if inhaled",
+    "H332": "Harmful if inhaled",
+    "H333": "May be harmful if inhaled",
+    "H334": "May cause allergy or asthma symptoms or breathing difficulties if inhaled",
+    "H335": "May cause respiratory irritation",
+    "H336": "May cause drowsiness or dizziness",
+    "H340": "May cause genetic defects",
+    "H341": "Suspected of causing genetic defects",
+    "H350": "May cause cancer",
+    "H350i": "May cause cancer by inhalation",
+    "H351": "Suspected of causing cancer",
+    "H360": "May damage fertility or the unborn child",
+    "H360F": "May damage fertility",
+    "H360D": "May damage the unborn child",
+    "H360FD": "May damage fertility. May damage the unborn child",
+    "H360Fd": "May damage fertility. Suspected of damaging the unborn child",
+    "H360Df": "May damage the unborn child. Suspected of damaging fertility",
+    "H361": "Suspected of damaging fertility or the unborn child",
+    "H361f": "Suspected of damaging fertility",
+    "H361d": "Suspected of damaging the unborn child",
+    "H361fd": "Suspected of damaging fertility. Suspected of damaging the unborn child",
+    "H362": "May cause harm to breast-fed children",
+    "H370": "Causes damage to organs",
+    "H371": "May cause damage to organs",
+    "H372": "Causes damage to organs through prolonged or repeated exposure",
+    "H373": "May cause damage to organs through prolonged or repeated exposure",
+    "H400": "Very toxic to aquatic life",
+    "H401": "Toxic to aquatic life",
+    "H402": "Harmful to aquatic life",
+    "H410": "Very toxic to aquatic life with long lasting effects",
+    "H411": "Toxic to aquatic life with long lasting effects",
+    "H412": "Harmful to aquatic life with long lasting effects",
+    "H413": "May cause long lasting harmful effects to aquatic life",
+    "H420": "Harms public health and the environment by destroying ozone in the upper atmosphere",
+    "EUH001": "Explosive when dry",
+    "EUH014": "Reacts violently with water",
+    "EUH018": "In use may form flammable/explosive vapour-air mixture",
+    "EUH019": "May form explosive peroxides",
+    "EUH029": "Contact with water liberates toxic gas",
+    "EUH031": "Contact with acids liberates toxic gas",
+    "EUH032": "Contact with acids liberates very toxic gas",
+    "EUH044": "Risk of explosion if heated under confinement",
+    "EUH066": "Repeated exposure may cause skin dryness or cracking",
+    "EUH070": "Toxic by eye contact",
+    "EUH071": "Corrosive to the respiratory tract",
+}
+
+# A Chembox's pictograms, by number ({{GHS|02|05}}) or by the symbol's name ({{GHS|flame}}).
+GHS_SYMBOLS = {
+    "exploding bomb": 1, "explosive": 1, "flame": 2, "flame over circle": 3, "oxidizer": 3,
+    "gas cylinder": 4, "corrosion": 5, "corrosive": 5, "skull and crossbones": 6, "skull": 6,
+    "exclamation mark": 7, "exclamation": 7, "health hazard": 8, "environment": 9,
+}
+
+
+def ghs_pictograms(v):
+    """[1..9] from a GHSPictograms value: {{GHS|02|05}}, {{GHS|flame|corrosion}}, {{GHS02}}."""
+    out = set()
+    for m in re.finditer(r"\{\{\s*GHS\s*(\d{1,2})?\s*((?:\|[^{}]*)?)\}\}", v or "", re.I):
+        args = ([m.group(1)] if m.group(1) else []) + [a.strip() for a in m.group(2).split("|")[1:] if "=" not in a]
+        for a in args:
+            n = int(a) if a.isdigit() else GHS_SYMBOLS.get(re.sub(r"\s+", " ", a.lower()))
+            if n and 1 <= n <= 9:
+                out.add(n)
+    return sorted(out)
+
+
+def hazard_codes(v):
+    """The hazard statement codes of an HPhrases value ({{H-phrases|225|300+330|EUH014}}, or
+    written out: H225, H319), in order, a combined code read as its parts; unknown ones and
+    repeats left out."""
+    v = re.sub(r"<!--.*?-->|<ref[^>/]*/>|<ref[^>]*>.*?</ref>", "", v or "", flags=re.S)
+    parts = []
+    for m in re.finditer(r"\{\{\s*(?:H-phrases?|HPhrases?|Hazard[- ]statements?)\s*((?:\|[^{}]*)?)\}\}", v, re.I):
+        parts += [a for a in m.group(1).split("|")[1:] if "=" not in a]
+    rest = re.sub(r"\{\{[^{}]*\}\}", " ", v)
+    parts += re.findall(r"(?:EUH|H)\d{3}[A-Za-z]{0,2}(?:\s*\+\s*(?:EUH|H)?\d{3}[A-Za-z]{0,2})*", rest)
+    codes = []
+    for part in parts:
+        for one in part.split("+"):
+            m = re.fullmatch(r"\s*(EUH|H)?\s*(\d{3})([A-Za-z]{0,2})\s*", one)
+            if not m:
+                continue
+            code = ("EUH" if m.group(1) == "EUH" else "H") + m.group(2) + m.group(3)
+            if code not in HAZARD_STATEMENTS and code[:4] in HAZARD_STATEMENTS:
+                code = code[:4]          # a suffix the table doesn't list: its main statement
+            if code in HAZARD_STATEMENTS and code not in codes:
+                codes.append(code)
+    return codes
+
+
+def chembox_ghs(scrape=None):
+    """id -> (signal word or None, [pictograms 1..9], [hazard statement codes]) from the GHS
+    classification in the Chembox of each game substance's own article. Those with no
+    pictogram and no statement are left out."""
+    scrape = scrape if scrape is not None else load_scrape(SCRAPE)
+    if not scrape:
+        return {}
+    out = {}
+    for sid, boxes in own_boxes(scrape).items():
+        p = {}
+        for box in boxes:
+            for k, v in params(box).items():
+                p.setdefault(k, v)
+        pictos = ghs_pictograms(p.get("ghspictograms"))
+        codes = hazard_codes(p.get("hphrases"))
+        if not (pictos or codes):
+            continue
+        word = re.sub(r"[^a-z]", "", (unwiki(p.get("ghssignalword", "")) or "").lower())
+        signal = word.capitalize() if word in ("danger", "warning") else None
+        out[sid] = (signal, pictos, codes)
+    return out
+
+
+def rated_for_powder(scrape=None):
+    """The ids whose article's hazard ratings cite a source for the powder ("Tungsten, powder,
+    12 μm"): a fine powder burns and reacts where a solid piece of the same stuff doesn't."""
+    scrape = scrape if scrape is not None else load_scrape(SCRAPE)
+    if not scrape:
+        return set()
+    out = set()
+    for sid, boxes in own_boxes(scrape).items():
+        box = "\n".join(boxes)
+        i = box.find("Chembox Hazards")
+        if i < 0:
+            continue
+        hazards = first_template(box[box.rfind("{{", 0, i):]) or ""
+        if re.search(r"\bpowder", hazards, re.I):
+            out.add(sid)
     return out
 
 
@@ -1071,7 +1368,14 @@ def build(args):
             drop_repeats(subs[sid].get("description") or "", seen)
         drop_repeats(lead, seen)
         chosen = pick_sections(sections, seen)
-        f = facts(page, entities.get(page.get("wikibase")), scrape["templates"])
+        entity = entities.get(page.get("wikibase"))
+        title, name = plain(page["title"]), plain(subs[sid]["name"])
+        if is_element_page(page) and title != name and title in name:
+            # a form of the element ("White phosphorus" on "Phosphorus"): Wikidata's values are
+            # the element's in general; the infobox lists each form's, this one's first
+            report["forms of an element, Wikidata's values not used"] += 1
+            entity = None
+        f = facts(page, entity, scrape["templates"], liquefied=subs[sid]["name"].startswith("Liquid "))
         if about:
             # the related subject's values aren't this substance's
             report["pages on a related subject"] += 1
@@ -1149,6 +1453,26 @@ def build(args):
         h, f, r, sp = nfpa[sid]
         lines.append(f"        {sid}: (health: {h}, fire: {f}, instability: {r}, special: {opt_str(sp)}),")
     lines.append("    },")
+    # the GHS classification, and the statements its codes stand for
+    ghs = chembox_ghs(scrape)
+    report["substances with a GHS classification"] = len(ghs)
+    used_codes = set()
+    lines.append("    ghs: {")
+    for sid in sorted(ghs):
+        signal, pictos, codes = ghs[sid]
+        used_codes.update(codes)
+        lines.append(f"        {sid}: (signal: {opt_str(signal)}, pictograms: [{', '.join(map(str, pictos))}], "
+                     f"statements: [{', '.join(q(c) for c in codes)}]),")
+    lines.append("    },")
+    lines.append("    hazard_statements: {")
+    for code in sorted(used_codes, key=lambda c: (c.startswith("EUH"), c)):
+        lines.append(f"        {q(code)}: {q(HAZARD_STATEMENTS[code])},")
+    lines.append("    },")
+    # an element's: the same metal as a bar and as a powder are rated far apart (a compound
+    # sold as a powder is rated as one anyway)
+    powder = sorted(s for s in rated_for_powder(scrape) if (s in nfpa or s in ghs) and subs[s]["element"])
+    report["substances whose ratings are the powder's"] = len(powder)
+    lines.append("    powder_ratings: [" + ", ".join(map(str, powder)) + "],")
     lines.append("    topic_terms: {")
     for key in curriculum.TOPICS:
         # a lesson doesn't define its own subject back to itself

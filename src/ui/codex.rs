@@ -14,7 +14,7 @@ use bevy::ui::ScrollPosition;
 
 use crate::components::format_formula;
 use crate::data::common::{handling, un_class_name, MatterState, Property};
-use crate::data::pages::{Pages, SubstancePage};
+use crate::data::pages::{Ghs, Pages, SubstancePage};
 use crate::data::reactions::Reaction;
 use crate::data::substances::{Substance, Substances};
 use crate::resources::player_progress::PlayerProgress;
@@ -429,9 +429,15 @@ const NFPA_WHITE: Color = Color::srgb(0.96, 0.96, 0.96);
 /// The diamond's square side (its points sit this times √2 apart).
 const NFPA_SIDE: f32 = 52.0;
 
-/// The page's Safety section.
+/// The page's NFPA 704 diamond and what its numbers mean.
 #[derive(Component)]
 pub struct CodexSafety;
+/// The page's GHS classification.
+#[derive(Component)]
+pub struct CodexGhs;
+/// The note that the ratings are the powder's.
+#[derive(Component)]
+pub struct CodexPowderNote;
 
 /// The NFPA 704 diamond (a square of four squares, turned 45°: fire at the top, health on the
 /// left, instability on the right, special at the bottom), and beside it what each rating means.
@@ -555,6 +561,72 @@ fn spawn_nfpa(p: &mut ChildSpawnerCommands, fonts: &UiFonts, n: &crate::data::pa
                     theme::TEXT_3,
                 ));
             });
+    });
+}
+
+const GHS_RED: Color = Color::srgb(0.86, 0.16, 0.16);
+const GHS_AMBER: Color = Color::srgb(0.96, 0.70, 0.16);
+/// A pictogram's chip: a lighter red, so its word reads clearly on the dark page.
+const GHS_CHIP: Color = Color::srgb(1.0, 0.46, 0.42);
+
+/// Under the ratings when the article's sources rated the powder.
+const POWDER_NOTE: &str = "Rated for the powder: finely divided, it burns and reacts where a solid piece \
+of the same stuff won't.";
+
+/// The GHS classification: its signal word and pictograms, then what each hazard statement
+/// says, its code beside it.
+fn spawn_ghs(p: &mut ChildSpawnerCommands, fonts: &UiFonts, g: &Ghs, pages: &Pages) {
+    p.spawn((
+        CodexGhs,
+        Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(6.0), width: Val::Percent(100.0), ..default() },
+    ))
+    .with_children(|col| {
+        col.spawn(Node {
+            flex_wrap: FlexWrap::Wrap,
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(6.0),
+            row_gap: Val::Px(6.0),
+            ..default()
+        })
+        .with_children(|chips| {
+            if let Some(word) = &g.signal {
+                let (fill, ink) = if word == "Danger" { (GHS_RED, Color::WHITE) } else { (GHS_AMBER, Color::BLACK) };
+                chips
+                    .spawn((
+                        Node {
+                            padding: UiRect::axes(Val::Px(9.0), Val::Px(3.0)),
+                            border_radius: BorderRadius::all(Val::Px(4.0)),
+                            ..default()
+                        },
+                        BackgroundColor(fill),
+                    ))
+                    .with_children(|c| {
+                        c.spawn(theme::label(fonts, word.to_uppercase(), theme::XS, Weight::Bold, ink));
+                    });
+            }
+            for name in g.pictograms.iter().filter_map(|n| Ghs::pictogram_name(*n)) {
+                theme::spawn_chip(chips, fonts, name, GHS_CHIP);
+            }
+        });
+        for code in &g.statements {
+            let Some(text) = pages.hazard_statements.get(code) else { continue };
+            col.spawn(Node { column_gap: Val::Px(8.0), align_items: AlignItems::FlexStart, ..default() })
+                .with_children(|l| {
+                    l.spawn((
+                        theme::label(fonts, code.clone(), theme::XS, Weight::Semibold, theme::TEXT_3),
+                        Node { width: Val::Px(52.0), flex_shrink: 0.0, margin: UiRect::top(Val::Px(1.0)), ..default() },
+                    ));
+                    // (a flex item shrinks by default: the statement wraps beside its code)
+                    l.spawn(theme::para(fonts, text.clone(), theme::SM, theme::TEXT_2, Val::Auto));
+                });
+        }
+        col.spawn(theme::label(
+            fonts,
+            "GHS classification, from the article's Chembox; the statements are the UN GHS's own words.",
+            theme::XS,
+            Weight::Regular,
+            theme::TEXT_3,
+        ));
     });
 }
 
@@ -1182,9 +1254,9 @@ pub fn codex_search_input_system(
 }
 
 // --- the substance page ----------------------------------------------------------------------
+/// A reaction is known once it has been run in the lab.
 pub(crate) fn known_reaction(r: &Reaction, progress: &PlayerProgress) -> bool {
-    r.reactants.iter().all(|s| progress.discovered.contains(&s.substance_id))
-        && r.products.iter().all(|s| progress.discovered.contains(&s.substance_id))
+    progress.has_made(r)
 }
 
 pub fn equation_text(r: &Reaction, subs: &Substances) -> String {
@@ -1503,10 +1575,21 @@ pub fn update_codex_detail_system(
             spawn_fact_grid(p, fonts, facts, false);
         }
 
-        // --- its NFPA 704 diamond, where its article gives one ---
-        if let Some(n) = pages.and_then(|pg| pg.safety.get(&sub.id)) {
+        // --- its hazards: the GHS classification and the NFPA 704 diamond, where its article
+        // gives them, and whether they were rated for the powder ---
+        let nfpa = pages.and_then(|pg| pg.safety.get(&sub.id));
+        let ghs = pages.and_then(|pg| pg.ghs.get(&sub.id).map(|g| (g, pg)));
+        if nfpa.is_some() || ghs.is_some() {
             theme::spawn_section_title(p, fonts, "Safety");
-            spawn_nfpa(p, fonts, n);
+            if let Some((g, pg)) = ghs {
+                spawn_ghs(p, fonts, g, pg);
+            }
+            if let Some(n) = nfpa {
+                spawn_nfpa(p, fonts, n);
+            }
+            if pages.is_some_and(|pg| pg.powder_ratings.contains(&sub.id)) {
+                p.spawn((CodexPowderNote, theme::para(fonts, POWDER_NOTE, theme::SM, theme::GOLD, full)));
+            }
         }
 
         // --- the ideas behind the reactions that make it, in Learn ---
@@ -1590,7 +1673,8 @@ pub fn update_codex_detail_system(
         if !sub.uses.is_empty() {
             extra.push(format!("Uses: {}", sub.uses.join(", ")));
         }
-        if let Some(h) = &sub.hazard_summary {
+        // PubChem's one-line summary, where the article gives no classification of its own
+        if let (Some(h), false) = (&sub.hazard_summary, ghs.is_some()) {
             extra.push(format!("Hazards (GHS, via PubChem): {}", h));
         }
         if !sub.synonyms.is_empty() {

@@ -945,9 +945,10 @@ pub(super) fn polish_checks() -> Vec<Check> {
 /// Play the first `n` steps of the playthrough at once, milestones included, quietly.
 fn play_ahead(w: &mut World, n: usize) {
     use bevy::platform::collections::HashSet as BevySet;
-    let (known, vessels, fired) = {
+    let (known, vessels, fired, made) = {
         let db = w.resource::<RecipeDatabase>();
         let pt = db.playthrough();
+        let mut made: Vec<String> = Vec::new();
         let mut known: std::collections::HashSet<u32> = db.start.iter().copied().collect();
         let mut vessels: Vec<ProcessType> = vec![ProcessType::Mix, ProcessType::Heat];
         let mut fired: Vec<usize> = Vec::new();
@@ -970,12 +971,14 @@ fn play_ahead(w: &mut World, n: usize) {
             fire(&mut known, &mut vessels, &mut fired);
             if let Some(r) = db.authored.iter().find(|r| r.id == *id) {
                 known.extend(r.products.iter().map(|p| p.substance_id));
+                made.push(r.key());
             }
         }
         fire(&mut known, &mut vessels, &mut fired);
-        (known, vessels, fired)
+        (known, vessels, fired, made)
     };
     w.resource_mut::<PlayerProgress>().discovered = known.into_iter().collect::<BevySet<u32>>();
+    w.resource_mut::<PlayerProgress>().made = made.into_iter().collect();
     w.resource_mut::<ProcessUnlocks>().0 = vessels.into_iter().collect();
     let mut f = w.resource_mut::<FiredMilestones>();
     f.fired = fired.into_iter().collect();
@@ -2065,6 +2068,9 @@ fn menu_and_bench_checks() -> Vec<Check> {
             setup(new_game),
             setup(|w| place(w, Heat, 0)),
             setup(|w| place(w, Mix, 1)),
+            // from full size, whatever placing the second card did (on a narrow bench it zooms
+            // out so the two sit side by side)
+            setup(|w| w.resource_mut::<crate::systems::drag_drop::BenchZoom>().0 = 1.0),
             Op::Wait(5),
             Op::Drag(tile("Water"), card_part(Mix, Zone)),
             Op::Until(has_chip(Mix, "Water"), 30),

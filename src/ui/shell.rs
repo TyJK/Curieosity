@@ -221,22 +221,34 @@ pub fn portrait_layout_system(
     portrait: Res<Portrait>,
     mut nodes: Query<
         (&mut Node, Has<HeaderWords>, (Option<&PanePad>, Has<NavTab>, Has<HeaderBar>)),
-        Or<(With<HeaderWords>, With<PanePad>, With<NavTab>, With<HeaderBar>)>,
+        (Or<(With<HeaderWords>, With<PanePad>, With<NavTab>, With<HeaderBar>)>, Without<EraText>),
     >,
+    mut era: Query<(&mut Node, &mut TextFont), With<EraText>>,
     added: Query<(), Or<(Added<PanePad>, Added<HeaderWords>)>>,
 ) {
     if !portrait.is_changed() && added.is_empty() {
         return;
     }
     let up = portrait.0;
+    // upright the era's name is smaller and takes two lines if it must ("Steam &
+    // Revolution"), always within the same width, so the header can count on it
+    for (mut n, mut f) in &mut era {
+        let (w, size) = if up { (Val::Px(76.0), theme::XS) } else { (Val::Auto, theme::SM) };
+        if n.max_width != w {
+            n.max_width = w;
+        }
+        if f.font_size != FontSize::Px(size) {
+            f.font_size = FontSize::Px(size);
+        }
+    }
     for (mut n, words, (pad, tab, bar)) in &mut nodes {
         let mut want = n.clone();
         if bar {
-            want.column_gap = Val::Px(if up { 8.0 } else { 18.0 });
+            want.column_gap = Val::Px(if up { 6.0 } else { 18.0 });
             want.padding = UiRect::horizontal(Val::Px(if up { 10.0 } else { 14.0 }));
         } else if tab {
             // upright the tabs are their icons: a little narrower
-            want.padding = UiRect::horizontal(Val::Px(if up { 9.0 } else { 12.0 }));
+            want.padding = UiRect::horizontal(Val::Px(if up { 8.0 } else { 12.0 }));
         } else if let Some(PanePad(side, top, bottom)) = pad {
             let side = if up { (side * 0.5).min(14.0) } else { *side };
             want.padding = UiRect::new(Val::Px(side), Val::Px(side), Val::Px(*top), Val::Px(*bottom));
@@ -256,6 +268,9 @@ pub fn spawn_header(mut commands: Commands, fonts: Res<UiFonts>, assets: Res<Ass
         .spawn((
             GlobalZIndex(700),
             HeaderBar,
+            // too narrow for it all (a phone upright at a big interface size), the logo goes,
+            // then the era (the menu is still Back away)
+            theme::FitRow::default(),
             Node {
                 position_type: PositionType::Absolute,
                 left: Val::Px(0.0),
@@ -291,6 +306,7 @@ pub fn spawn_header(mut commands: Commands, fonts: Res<UiFonts>, assets: Res<Ass
                     theme::R_SM,
                 ),
                 HomeButton,
+                theme::GivesWay(1),
                 crate::ui::onboarding::Tip::Text("Main menu", "Back to the main menu. Your lab stays as you left it."),
             ))
             .with_children(|b| {
@@ -359,9 +375,16 @@ pub fn spawn_header(mut commands: Commands, fonts: Res<UiFonts>, assets: Res<Ass
                     theme::R_SM,
                 ),
                 HeaderProgress::default(),
+                theme::GivesWay(2),
             ))
             .with_children(|c| {
-                c.spawn((EraText, theme::label(fonts, "", theme::SM, Weight::Semibold, theme::GOLD), Pickable::IGNORE));
+                c.spawn((
+                    EraText,
+                    theme::label(fonts, "", theme::SM, Weight::Semibold, theme::GOLD),
+                    TextLayout::justify(Justify::Right),
+                    Node::default(),
+                    Pickable::IGNORE,
+                ));
                 c.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(8.0), ..default() }).with_children(
                     |r| {
                         r.spawn((
@@ -582,8 +605,8 @@ pub fn header_stats_system(
         return;
     }
     let known = |id: &u32| progress.discovered.contains(id);
-    // The current era: the latest one with at least a quarter of its steps done. (A single
-    // "done" step proves little: common products like water complete later steps early.)
+    // The current era: the latest one with at least a quarter of its steps run. (A quarter,
+    // not one: a single step can be run early, before the rest of its era is in reach.)
     let n_eras = db.epochs.len().saturating_sub(1).max(1); // the Laboratory is not an era
     let mut done = vec![(0usize, 0usize); n_eras];
     for r in &db.authored {
@@ -592,7 +615,7 @@ pub fn header_stats_system(
             continue;
         }
         done[e].1 += 1;
-        if r.reactants.iter().all(|s| known(&s.substance_id)) && r.products.iter().all(|s| known(&s.substance_id)) {
+        if progress.has_made(r) {
             done[e].0 += 1;
         }
     }
@@ -691,6 +714,7 @@ pub fn decorate_bench_system(
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
                     row_gap: Val::Px(6.0),
+                    padding: UiRect::horizontal(Val::Px(20.0)),
                     ..default()
                 },
                 Pickable::IGNORE,
@@ -708,6 +732,7 @@ pub fn decorate_bench_system(
                         Weight::Regular,
                         theme::TEXT_3,
                     ),
+                    TextLayout::justify(Justify::Center),
                     Pickable::IGNORE,
                 ));
             });

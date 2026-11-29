@@ -181,12 +181,15 @@ pub fn spawn_bench_controls(
     let Some(fonts) = fonts else { return };
     for root in &roots {
         commands.entity(root).with_children(|r| {
-            // bottom left: Empty and Remove
+            // one row along the bench's foot: the side groups share the slack evenly, so Add
+            // vessel sits in the middle while there is room, and nothing overlaps when there
+            // isn't (then Add vessel keeps its icon)
             r.spawn((
-                BenchBar::Left,
+                theme::FitRow::default(),
                 Node {
                     position_type: PositionType::Absolute,
                     left: Val::Px(BAR_GAP),
+                    right: Val::Px(BAR_GAP),
                     bottom: Val::Px(BAR_GAP),
                     height: Val::Px(BAR_H),
                     align_items: AlignItems::Center,
@@ -194,117 +197,111 @@ pub fn spawn_bench_controls(
                     ..default()
                 },
                 Pickable::IGNORE,
-                Name::new("BenchBarLeft"),
+                Name::new("BenchBar"),
             ))
-            .with_children(|g| {
-                for (action, icon, text, tip) in [
-                    (
-                        BenchAction::Empty,
-                        "clear",
-                        "Empty",
-                        "Take everything out of the selected vessel. With none selected, empty them all.",
-                    ),
-                    (
-                        BenchAction::Remove,
-                        "close",
-                        "Remove",
-                        "Take the selected vessel off the bench. With none selected, clear the bench.",
-                    ),
-                ] {
+            .with_children(|row| {
+                let side = |justify| Node {
+                    flex_grow: 1.0,
+                    flex_basis: Val::Px(0.0),
+                    height: Val::Percent(100.0),
+                    align_items: AlignItems::Center,
+                    justify_content: justify,
+                    column_gap: Val::Px(8.0),
+                    ..default()
+                };
+                // bottom left: Empty and Remove
+                row.spawn((BenchBar::Left, side(JustifyContent::FlexStart), Pickable::IGNORE, Name::new("BenchBarLeft")))
+                    .with_children(|g| {
+                        for (action, icon, text, tip) in [
+                            (
+                                BenchAction::Empty,
+                                "clear",
+                                "Empty",
+                                "Take everything out of the selected vessel. With none selected, empty them all.",
+                            ),
+                            (
+                                BenchAction::Remove,
+                                "close",
+                                "Remove",
+                                "Take the selected vessel off the bench. With none selected, clear the bench.",
+                            ),
+                        ] {
+                            g.spawn((
+                                small_button(Kind::Secondary),
+                                BenchButton(action),
+                                theme::shadow(12.0, 4.0, 0.45),
+                                crate::ui::onboarding::Tip::Text(text, tip),
+                            ))
+                            .with_children(|b| {
+                                b.spawn(theme::icon(&assets, icon, 20.0, theme::TEXT));
+                                b.spawn((
+                                    BenchButtonLabel(action),
+                                    theme::label(&fonts, text, theme::MD, Weight::Semibold, theme::TEXT),
+                                    TextLayout::no_wrap(),
+                                    Pickable::IGNORE,
+                                ));
+                            });
+                        }
+                    });
+                // the middle: Add vessel
+                row.spawn((
+                    BenchBar::Middle,
+                    Node { height: Val::Percent(100.0), align_items: AlignItems::Center, ..default() },
+                    Pickable::IGNORE,
+                    Name::new("BenchBarMiddle"),
+                ))
+                .with_children(|g| {
                     g.spawn((
                         small_button(Kind::Secondary),
-                        BenchButton(action),
+                        crate::ui::process_toolbar::AddVesselButton,
                         theme::shadow(12.0, 4.0, 0.45),
-                        crate::ui::onboarding::Tip::Text(text, tip),
+                        crate::ui::onboarding::Tip::Text("Add a vessel", "Pick a vessel to put on the bench."),
                     ))
                     .with_children(|b| {
-                        b.spawn(theme::icon(&assets, icon, 20.0, theme::TEXT));
+                        b.spawn(theme::icon(&assets, "plus", 20.0, theme::CYAN));
                         b.spawn((
-                            BenchButtonLabel(action),
-                            theme::label(&fonts, text, theme::MD, Weight::Semibold, theme::TEXT),
+                            theme::GivesWay(1),
+                            theme::label(&fonts, "Vessel", theme::MD, Weight::Semibold, theme::TEXT),
                             TextLayout::no_wrap(),
                             Pickable::IGNORE,
                         ));
                     });
-                }
-            });
-            // the middle: Add vessel
-            r.spawn((
-                BenchBar::Middle,
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: Val::Px(0.0),
-                    right: Val::Px(0.0),
-                    bottom: Val::Px(BAR_GAP),
-                    height: Val::Px(BAR_H),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    ..default()
-                },
-                Pickable::IGNORE,
-                Name::new("BenchBarMiddle"),
-            ))
-            .with_children(|g| {
-                g.spawn((
-                    small_button(Kind::Secondary),
-                    crate::ui::process_toolbar::AddVesselButton,
-                    theme::shadow(12.0, 4.0, 0.45),
-                    crate::ui::onboarding::Tip::Text("Add a vessel", "Pick a vessel to put on the bench."),
-                ))
-                .with_children(|b| {
-                    b.spawn(theme::icon(&assets, "plus", 20.0, theme::CYAN));
-                    b.spawn((
-                        theme::label(&fonts, "Vessel", theme::MD, Weight::Semibold, theme::TEXT),
-                        TextLayout::no_wrap(),
-                        Pickable::IGNORE,
-                    ));
                 });
-            });
-            // bottom right: React
-            r.spawn((
-                BenchBar::Right,
-                Node {
-                    position_type: PositionType::Absolute,
-                    right: Val::Px(BAR_GAP),
-                    bottom: Val::Px(BAR_GAP),
-                    height: Val::Px(BAR_H),
-                    align_items: AlignItems::Center,
-                    ..default()
-                },
-                Pickable::IGNORE,
-                Name::new("BenchBarRight"),
-            ))
-            .with_children(|g| {
-                g.spawn((
-                    theme::button(
-                        Kind::Accent(theme::CYAN),
-                        Node {
-                            height: Val::Px(BAR_H),
-                            min_width: Val::Px(150.0),
-                            padding: UiRect::horizontal(Val::Px(24.0)),
-                            column_gap: Val::Px(9.0),
-                            align_items: AlignItems::Center,
-                            justify_content: JustifyContent::Center,
-                            ..default()
-                        },
-                        theme::R_MD,
-                    ),
-                    BenchButton(BenchAction::React),
-                    theme::shadow(16.0, 5.0, 0.55),
-                    crate::ui::onboarding::Tip::Text(
-                        "React",
-                        "React the selected vessel. With none selected, react every vessel that holds something, upstream first.",
-                    ),
-                ))
-                .with_children(|b| {
-                    b.spawn(theme::icon(&assets, "spark", 20.0, theme::TEXT));
-                    b.spawn((
-                        BenchButtonLabel(BenchAction::React),
-                        theme::label(&fonts, "React", theme::LG, Weight::Semibold, theme::TEXT),
-                        TextLayout::no_wrap(),
-                        Pickable::IGNORE,
-                    ));
-                });
+                // bottom right: React
+                row.spawn((BenchBar::Right, side(JustifyContent::FlexEnd), Pickable::IGNORE, Name::new("BenchBarRight")))
+                    .with_children(|g| {
+                        g.spawn((
+                            theme::button(
+                                Kind::Accent(theme::CYAN),
+                                Node {
+                                    height: Val::Px(BAR_H),
+                                    min_width: Val::Px(150.0),
+                                    padding: UiRect::horizontal(Val::Px(24.0)),
+                                    column_gap: Val::Px(9.0),
+                                    align_items: AlignItems::Center,
+                                    justify_content: JustifyContent::Center,
+                                    flex_shrink: 0.0,
+                                    ..default()
+                                },
+                                theme::R_MD,
+                            ),
+                            BenchButton(BenchAction::React),
+                            theme::shadow(16.0, 5.0, 0.55),
+                            crate::ui::onboarding::Tip::Text(
+                                "React",
+                                "React the selected vessel. With none selected, react every vessel that holds something, upstream first.",
+                            ),
+                        ))
+                        .with_children(|b| {
+                            b.spawn(theme::icon(&assets, "spark", 20.0, theme::TEXT));
+                            b.spawn((
+                                BenchButtonLabel(BenchAction::React),
+                                theme::label(&fonts, "React", theme::LG, Weight::Semibold, theme::TEXT),
+                                TextLayout::no_wrap(),
+                                Pickable::IGNORE,
+                            ));
+                        });
+                    });
             });
         });
     }

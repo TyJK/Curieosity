@@ -99,10 +99,37 @@ pub struct ToastStack;
 
 #[derive(Component)]
 pub struct Toast {
+    kind: ToastKind,
     age: f32,
     lifetime: f32,
     /// what it says: the same words again keep this one up instead of stacking a copy
     text: String,
+}
+
+/// A pop-up this young still takes on news of its kind when there's no room for another.
+const FOLD_AGE: f32 = 1.5;
+/// Each line folded into a pop-up keeps it up this much longer, to this most.
+const FOLD_TIME: f32 = 1.5;
+const FOLD_MAX: f32 = 12.0;
+
+/// News that arrives together (a milestone's message, its vessels and materials, the goal it
+/// reaches) when there's no room for a pop-up each: lines of one kind are told in one pop-up,
+/// in order, instead of pushing each other out. Returns the queue that still needs pop-ups.
+fn fold(queued: Vec<(ToastKind, String)>, room: usize) -> Vec<(ToastKind, String)> {
+    if queued.len() <= room {
+        return queued;
+    }
+    let mut out: Vec<(ToastKind, String)> = Vec::new();
+    for (kind, text) in queued {
+        match out.iter_mut().find(|(k, _)| *k == kind) {
+            Some((_, t)) => {
+                t.push('\n');
+                t.push_str(&text);
+            }
+            None => out.push((kind, text)),
+        }
+    }
+    out
 }
 
 const MAX_VISIBLE: usize = 4;
@@ -149,7 +176,8 @@ pub fn spawn_toasts_system(
     stack_q: Query<(Entity, Option<&Children>), With<ToastStack>>,
     room: Res<ToastRoom>,
     mut journal: ResMut<Journal>,
-    mut showing: Query<&mut Toast>,
+    mut showing: Query<(&mut Toast, &Children)>,
+    mut words: Query<&mut Text>,
 ) {
     let cap = room.0.clamp(1, MAX_VISIBLE);
     // the room shrank (a smaller screen, a bigger interface): the oldest go first
@@ -181,7 +209,9 @@ pub fn spawn_toasts_system(
     // the same words as a pop-up still up (a port tapped twice): it starts its time over,
     // still sliding in if it hasn't yet, and no copy stacks under it
     toasts.0.retain(|(_, text)| {
-        let Some(mut t) = showing.iter_mut().find(|t| t.text == *text && t.age < t.lifetime - 1.0) else {
+        let Some((mut t, _)) =
+            showing.iter_mut().find(|(t, _)| t.text.lines().any(|l| l == text) && t.age < t.lifetime - 1.0)
+        else {
             return true;
         };
         t.age = t.age.min(0.3);
@@ -192,9 +222,34 @@ pub fn spawn_toasts_system(
     }
     let (Some(fonts), Ok((stack, children))) = (fonts, stack_q.single()) else { return };
 
-    // Drop the oldest visible toasts if the queue would overflow the stack.
+    // No room for them all: news joins a pop-up of its kind that has only just come up (the
+    // goal a milestone reaches, the vessels it unlocks), rather than pushing it out
     let visible = children.map(|c| c.len()).unwrap_or(0).min(cap);
-    let incoming = toasts.0.len().min(cap);
+    let mut queued = std::mem::take(&mut toasts.0);
+    if visible + queued.len() > cap {
+        queued.retain(|(kind, text)| {
+            let Some((mut t, kids)) = showing.iter_mut().find(|(t, _)| t.kind == *kind && t.age < FOLD_AGE) else {
+                return true;
+            };
+            t.text.push('\n');
+            t.text.push_str(text);
+            t.lifetime = (t.lifetime + FOLD_TIME).min(FOLD_MAX);
+            for k in kids.iter() {
+                if let Ok(mut w) = words.get_mut(k) {
+                    w.0 = t.text.clone();
+                }
+            }
+            false
+        });
+    }
+    // and what arrives together is told together, a pop-up a kind
+    let queued = fold(queued, cap.saturating_sub(visible).max(1));
+    if queued.is_empty() {
+        return;
+    }
+
+    // Drop the oldest visible toasts if the queue would still overflow the stack.
+    let incoming = queued.len().min(cap);
     let excess = (visible + incoming).saturating_sub(cap);
     if let Some(children) = children {
         for child in children.iter().take(excess) {
@@ -202,14 +257,20 @@ pub fn spawn_toasts_system(
         }
     }
 
-    let queued = std::mem::take(&mut toasts.0);
     let skip = queued.len().saturating_sub(cap);
     commands.entity(stack).with_children(|parent| {
         for (kind, text) in queued.into_iter().skip(skip) {
             let accent = kind.accent();
             parent
                 .spawn((
-                    Toast { age: 0.0, lifetime: kind.lifetime(), text: text.clone() },
+                    Toast {
+                        kind,
+                        age: 0.0,
+                        // a pop-up telling several things stays up long enough to read them
+                        lifetime: (kind.lifetime() + FOLD_TIME * text.lines().count().saturating_sub(1) as f32)
+                            .min(FOLD_MAX),
+                        text: text.clone(),
+                    },
                     Pickable::IGNORE,
                     Node {
                         border_radius: BorderRadius::all(Val::Px(theme::R_MD)),
@@ -243,6 +304,37 @@ pub fn spawn_toasts_system(
                 });
         }
     });
+}
+
+/// Keeps the pop-ups below the header: while the stack reaches past it, the oldest pop-up
+/// goes; a lone pop-up that still reaches past it (several pieces of news folded into one,
+/// with little room) lets go of its oldest lines. The journal keeps them all.
+pub fn toast_fit_system(
+    mut commands: Commands,
+    stack: Query<(&ComputedNode, &UiGlobalTransform, Option<&Children>), With<ToastStack>>,
+    mut toasts: Query<(&mut Toast, &Children)>,
+    mut words: Query<&mut Text>,
+) {
+    let Ok((cn, g, Some(kids))) = stack.single() else { return };
+    let inv = cn.inverse_scale_factor();
+    let top = (g.translation.y - cn.size.y / 2.0) * inv;
+    if cn.size.y < 1.0 || top >= theme::HEADER_H + 6.0 {
+        return;
+    }
+    let live: Vec<Entity> = kids.iter().filter(|e| toasts.contains(*e)).collect();
+    if live.len() > 1 {
+        commands.entity(live[0]).try_despawn();
+    } else if let Some(&one) = live.first() {
+        let Ok((mut t, parts)) = toasts.get_mut(one) else { return };
+        if let Some((_, rest)) = t.text.split_once('\n') {
+            t.text = rest.to_string();
+            for p in parts.iter() {
+                if let Ok(mut w) = words.get_mut(p) {
+                    w.0 = t.text.clone();
+                }
+            }
+        }
+    }
 }
 
 /// Age toasts: slide them in, fade them over their last second, despawn them when they expire.
@@ -470,4 +562,20 @@ pub fn journal_view_system(
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn news_that_arrives_together_folds_into_a_pop_up_a_kind_only_without_room() {
+        let m = |t: &str| (ToastKind::Milestone, t.to_string());
+        let h = |t: &str| (ToastKind::Hint, t.to_string());
+        let burst = vec![m("Goal reached: Bronze."), h("Nothing happened."), m("New materials: Grapes")];
+        // room for them all: each its own pop-up, in order
+        assert_eq!(fold(burst.clone(), 3), burst);
+        // room for two: the milestones share one, their lines in the order they came
+        assert_eq!(fold(burst, 2), vec![m("Goal reached: Bronze.\nNew materials: Grapes"), h("Nothing happened.")]);
+    }
 }

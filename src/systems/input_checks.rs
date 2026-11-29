@@ -1004,22 +1004,88 @@ fn place(world: &mut World, p: ProcessType, slot: usize) {
         .next()
         .map(|c| c.size * c.inverse_scale_factor())
         .unwrap_or(Vec2::new(1000.0, 500.0));
+    // where a tap on the vessel list would put the `slot`th vessel on a fresh bench, zoomed out
+    // as the game zooms when it wouldn't fit beside the others
+    let zoom = world.resource::<crate::systems::drag_drop::BenchZoom>().0;
+    let z = crate::systems::reaction_check::zoom_to_fit(slot, view, zoom);
+    if (z - zoom).abs() > 0.001 {
+        world.resource_mut::<crate::systems::drag_drop::BenchZoom>().0 = z;
+    }
     let mut queue = CommandQueue::default();
     {
         let mut commands = Commands::new(&mut queue, world);
-        // where a tap on the vessel list would put the `slot`th vessel on a fresh bench
-        let pos = crate::systems::reaction_check::vessel_slot(slot, Vec2::ZERO, view, 24.0);
+        let pos = crate::systems::reaction_check::vessel_slot(slot, Vec2::ZERO, view / z, 24.0);
         spawn_vessel_card(&mut commands, pane, &p, vessel_name(&p), pos, &fonts, &assets);
     }
     queue.apply(world);
 }
 
+/// Every row that keeps to its width (the header, the shelf's header, the bench's buttons)
+/// does: each shown part in it lies inside the row and inside the window.
+fn rows_fit(w: &mut World) -> Result<(), String> {
+    let rect = |w: &World, e: Entity| -> Option<Rect> {
+        let n = w.get::<ComputedNode>(e)?;
+        let g = w.get::<UiGlobalTransform>(e)?;
+        Some(Rect::from_center_size(g.translation, n.size))
+    };
+    let window = w.query_filtered::<&Window, With<PrimaryWindow>>().iter(w).next().ok_or("no window")?;
+    let screen = Rect::new(0.0, 0.0, window.physical_width() as f32, window.physical_height() as f32);
+    let rows: Vec<Entity> = w.query_filtered::<Entity, With<crate::ui::theme::FitRow>>().iter(w).collect();
+    if rows.is_empty() {
+        return Err("no rows".into());
+    }
+    let mut out = Vec::new();
+    for row in rows {
+        // a row inside something hidden (a closed view) isn't on screen
+        let mut up = Some(row);
+        let mut hidden = false;
+        while let Some(e) = up {
+            hidden |= w.get::<Node>(e).is_some_and(|n| n.display == Display::None);
+            up = w.get::<ChildOf>(e).map(|c| c.parent());
+        }
+        if hidden {
+            continue;
+        }
+        let Some(outer) = rect(w, row).map(|r| r.intersect(screen)) else { continue };
+        let row_name = w.get::<Name>(row).map(|n| n.to_string()).unwrap_or_else(|| format!("{row}"));
+        // its parts, and theirs (the bench's side groups hold its buttons)
+        let mut stack: Vec<(Entity, u8)> =
+            w.get::<Children>(row).map(|c| c.iter().map(|e| (e, 0)).collect()).unwrap_or_default();
+        while let Some((e, depth)) = stack.pop() {
+            if w.get::<Node>(e).is_some_and(|n| n.display == Display::None || n.position_type == PositionType::Absolute)
+            {
+                continue;
+            }
+            if let Some(r) = rect(w, e).filter(|r| r.width() >= 1.0) {
+                if r.min.x < outer.min.x - 1.0 || r.max.x > outer.max.x + 1.0 {
+                    let name = w.get::<Name>(e).map(|n| n.to_string()).unwrap_or_else(|| format!("{e}"));
+                    out.push(format!(
+                        "{row_name}: {name} spans {:.0}..{:.0} of {:.0}..{:.0}",
+                        r.min.x, r.max.x, outer.min.x, outer.max.x
+                    ));
+                }
+            }
+            if depth < 1 {
+                stack.extend(w.get::<Children>(e).into_iter().flat_map(|c| c.iter()).map(|k| (k, depth + 1)));
+            }
+        }
+    }
+    if out.is_empty() {
+        Ok(())
+    } else {
+        Err(out.join("; "))
+    }
+}
+
+/// Discovers these substances, and counts as run every reaction they now cover, so a check's
+/// stand-in game looks like one played to here.
 fn discover(world: &mut World, names: &[&str]) {
     let ids: Vec<u32> = names.iter().filter_map(|n| sub_id(world, n)).collect();
     let mut progress = world.resource_mut::<PlayerProgress>();
     for id in ids {
         progress.discover(id);
     }
+    settle_made(world);
 }
 
 fn discover_everything(world: &mut World) {
@@ -1028,6 +1094,14 @@ fn discover_everything(world: &mut World) {
     for id in canon {
         progress.discover(id);
     }
+    settle_made(world);
+}
+
+/// Counts as run every reaction whose substances are all known, in any vessel.
+pub(crate) fn settle_made(world: &mut World) {
+    world.resource_scope(|world, db: Mut<RecipeDatabase>| {
+        world.resource_mut::<PlayerProgress>().infer_made(&db, |_| true);
+    });
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1177,7 +1251,8 @@ fn toast_says(want: &'static str) -> Verify {
                 }
             }
         }
-        if seen.iter().any(|t| t.starts_with(want)) {
+        // (news that arrives together shares a pop-up, a line each)
+        if seen.iter().any(|t| t.lines().any(|l| l.starts_with(want))) {
             Ok(())
         } else {
             Err(format!("no pop-up starting {want:?}; showing {seen:?}"))
@@ -1603,6 +1678,67 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
             Op::Shot("Water pinned to the front of the shelf"),
             Op::Click(marked::<crate::ui::detail_panel::SelectionPinButton>("Unpin")),
             Op::Until(shelf_first_is("Water", false), 30),
+        ],
+    ));
+    v.push(check(
+        "Lab: shelf",
+        "The header, the shelf's header and the bench's buttons stay on screen at every interface size, with a search and a pin",
+        vec![
+            setup(|w| {
+                new_game(w);
+                // the longest category name, and a search still being typed
+                *w.resource_mut::<crate::ui::inventory::InvCategory>() = crate::ui::inventory::InvCategory::New;
+            }),
+            Op::Wait(5),
+            Op::Click(tile("Water")),
+            Op::Click(marked::<crate::ui::detail_panel::SelectionPinButton>("Pin")),
+            Op::Until(shelf_first_is("Water", true), 30),
+            Op::Click(marked::<crate::ui::inventory::ShelfSearchBox>("the shelf's search box")),
+            Op::Until(
+                state("the search is listening", |w| w.resource::<crate::ui::inventory::ShelfSearch>().typing),
+                30,
+            ),
+            Op::Key(KeyCode::KeyW),
+            Op::Key(KeyCode::KeyA),
+            Op::Key(KeyCode::KeyT),
+            Op::Until(
+                state("the search holds wat", |w| w.resource::<crate::ui::inventory::ShelfSearch>().text == "wat"),
+                30,
+            ),
+            Op::Wait(5),
+            Op::Expect(verify(rows_fit)),
+            Op::Shot("A search and a pin: the shelf header still fits"),
+            // and with the interface bigger than the screen was fitted to (chosen by hand, or a
+            // phone turned upright after fitting the interface lying down), up to the full size
+            setup(|w| w.resource_mut::<crate::ui::settings::FitInterface>().0 = false),
+            setup(|w| w.resource_mut::<Settings>().ui_scale = 0.8),
+            Op::Wait(8),
+            Op::Expect(verify(rows_fit)),
+            setup(|w| w.resource_mut::<Settings>().ui_scale = 0.9),
+            Op::Wait(8),
+            Op::Expect(verify(rows_fit)),
+            setup(|w| w.resource_mut::<Settings>().ui_scale = 1.0),
+            Op::Wait(8),
+            Op::Expect(verify(rows_fit)),
+            Op::Shot("The header, shelf and bench at the full interface size"),
+            // and the words come back once there is room again
+            setup(|w| w.resource_mut::<Settings>().ui_scale = 0.6),
+            Op::Wait(8),
+            Op::Expect(verify(rows_fit)),
+            Op::Expect(verify(|w| {
+                let hidden = w
+                    .query::<(&crate::ui::theme::GivesWay, &Node)>()
+                    .iter(w)
+                    .filter(|(g, n)| g.0 == 1 && n.display == Display::None)
+                    .count();
+                if hidden == 0 {
+                    Ok(())
+                } else {
+                    Err(format!("{hidden} words stayed hidden with room for them"))
+                }
+            })),
+            Op::Key(KeyCode::Enter),
+            setup(|w| *w.resource_mut::<crate::ui::inventory::InvCategory>() = crate::ui::inventory::InvCategory::All),
         ],
     ));
 

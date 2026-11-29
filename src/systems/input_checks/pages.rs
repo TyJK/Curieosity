@@ -436,6 +436,50 @@ pub fn pages_checks() -> Vec<Check> {
 
     v.push(check(
         "Substance Library",
+        "A page shows its GHS classification: the signal word, the pictograms and what each hazard statement says",
+        vec![
+            setup(|w| {
+                if let Some(id) = sub_id(w, "White phosphorus") {
+                    w.resource_mut::<CodexState>().show(id);
+                }
+            }),
+            Op::Until(
+                verify(|w| {
+                    let ghs = first::<crate::ui::codex::CodexGhs>(w, |_| true).ok_or("no GHS classification")?;
+                    let said = texts_below(w, ghs);
+                    for want in ["DANGER", "Flammable", "Corrosive", "Catches fire spontaneously if exposed to air"] {
+                        if !said.iter().any(|t| t.contains(want)) {
+                            return Err(format!("no {want:?} in {said:?}"));
+                        }
+                    }
+                    Ok(())
+                }),
+                60,
+            ),
+            setup(scroll_codex_to::<crate::ui::codex::CodexGhs>),
+            Op::Wait(6),
+            Op::Shot("white phosphorus's GHS classification"),
+            // tungsten's ratings are its powder's, and the page says so
+            setup(|w| {
+                if let Some(id) = sub_id(w, "Tungsten") {
+                    w.resource_mut::<CodexState>().show(id);
+                }
+            }),
+            Op::Until(
+                verify(|w| match first::<crate::ui::codex::CodexPowderNote>(w, |_| true) {
+                    Some(_) => Ok(()),
+                    None => Err("tungsten's page doesn't say its ratings are the powder's".into()),
+                }),
+                60,
+            ),
+            setup(scroll_codex_to::<crate::ui::codex::CodexGhs>),
+            Op::Wait(6),
+            Op::Shot("tungsten: rated for the powder"),
+        ],
+    ));
+
+    v.push(check(
+        "Substance Library",
         "A page for something no reaction uses says so under What it is used for",
         vec![
             setup(|w| {
@@ -911,6 +955,33 @@ fn select_step(w: &mut World, name: &str) {
 }
 
 /// Some text under the tech tree's detail bar reads `want`.
+/// Every text under an entity, in tree order.
+fn texts_below(w: &World, root: Entity) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut queue = VecDeque::from([root]);
+    while let Some(e) = queue.pop_front() {
+        if let Some(t) = w.get::<Text>(e) {
+            out.push(t.0.clone());
+        }
+        if let Some(ch) = w.get::<Children>(e) {
+            queue.extend(ch.iter());
+        }
+    }
+    out
+}
+
+/// Scrolls the open library page so the first `M` sits near the top.
+fn scroll_codex_to<M: Component>(w: &mut World) {
+    let Some(e) = first::<M>(w, |_| true) else { return };
+    let y = w.get::<UiGlobalTransform>(e).map(|t| t.translation.y).unwrap_or(0.0);
+    let sf = w.query_filtered::<&Window, With<PrimaryWindow>>().iter(w).next().map(|w| w.scale_factor()).unwrap_or(1.0);
+    for (m, mut sp) in w.query::<(&crate::ui::codex::CodexScrollable, &mut ScrollPosition)>().iter_mut(w) {
+        if !m.is_left {
+            sp.0.y += (y / sf - 200.0).max(0.0);
+        }
+    }
+}
+
 fn detail_reads(w: &mut World, want: &str) -> bool {
     let Some(bar) = first::<crate::ui::tech_tree::TechDetailBar>(w, |_| true) else { return false };
     let mut queue = VecDeque::from([bar]);
@@ -1139,6 +1210,8 @@ fn goal_checks() -> Vec<Check> {
             }),
             Op::Until(state("the goal struck off", |w| w.resource::<PlayerProgress>().goals.is_empty()), 30),
             Op::Until(toast_says("Goal reached: Bronze"), 30),
+            Op::Wait(10),
+            Op::Shot("Bronze reached: the goal and the milestone's news"),
         ],
     ));
 
@@ -1147,7 +1220,13 @@ fn goal_checks() -> Vec<Check> {
         "Header",
         "The logo goes back to the main menu, and Continue comes back to the lab",
         vec![
-            Op::Wait(5),
+            // at a size where the header has room for the logo (a narrow one leaves it out, and
+            // the menu is Back away)
+            setup(|w| {
+                w.resource_mut::<crate::ui::settings::FitInterface>().0 = false;
+                w.resource_mut::<crate::ui::settings::Settings>().ui_scale = 0.7;
+            }),
+            Op::Wait(10),
             Op::Click(marked::<HomeButton>("the logo")),
             Op::Until(state("the menu is up", |w| w.resource::<MainMenu>().stage == MenuStage::Menu), 30),
             Op::Wait(5),

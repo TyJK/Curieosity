@@ -44,6 +44,26 @@ def W(name):
     return wiki_of(name)
 
 
+# the substances this module adds (an intermediate links its recipe's article where it has none)
+_BEFORE = set(SUBSTANCES)
+
+
+def own_pubchem_links():
+    """An intermediate given its recipe's PubChem record (a number, or the product's name)
+    would open the product's record from its page: it gets PubChem's record for its own
+    name instead. (A Wikipedia article borrowed this way is shown as what it is, the article
+    about the product.)"""
+    from urllib.parse import quote
+    taken = {}
+    for k, s in SUBSTANCES.items():
+        if s.wiki and "pubchem" in s.wiki:
+            taken.setdefault(s.wiki, []).append(k)
+    for k in set(SUBSTANCES) - _BEFORE:
+        s = SUBSTANCES[k]
+        if s.wiki and "pubchem" in s.wiki and len(taken[s.wiki]) > 1:
+            s.wiki = "https://pubchem.ncbi.nlm.nih.gov/compound/" + quote(s.name, safe="")
+
+
 # --------------------------------------------------------------------------------------------------
 # Alchemy and the early trades
 # --------------------------------------------------------------------------------------------------
@@ -916,6 +936,8 @@ split("Oxo Tridecanol",
         "Hydroformylation: synthesis gas adds a CHO to the olefin.", wiki=_w, cat="Co", T=160, P=200),
       R("Oxo Tridecanol", "Tridecanal + H2 -> Tridecanol", CAT,
         "Then the aldehyde hydrogenated: the alcohol of detergent ethoxylates.", wiki=_w, cat="Ni", T=150))
+
+own_pubchem_links()
 
 # every step above was written with the canon's R, so settling moves it, and only it, into the era
 # where its inputs first exist

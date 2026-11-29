@@ -478,7 +478,9 @@ def fetch_full(net, cache, pageids, log, label):
     cache.commit()
 
 
-BARE_INFOBOX = re.compile(r"^\{\{\s*(Infobox [^|{}]+?)\s*\}\}$", re.I)
+# An infobox that is only a template's name ("{{Infobox hydrogen}}"), perhaps with a setting
+# or two ("{{Infobox phosphorus|engvar=en-GB}}"): its values are in the template.
+BARE_INFOBOX = re.compile(r"^\{\{\s*(Infobox [^|{}]+?)\s*(?:\|\s*[\w-]+\s*=\s*[\w-]*\s*)*\}\}$", re.I)
 
 
 def fetch_templates(net, cache, log):

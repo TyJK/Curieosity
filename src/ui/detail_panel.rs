@@ -126,7 +126,7 @@ pub fn spawn_selection_bar(bar: &mut ChildSpawnerCommands, fonts: &UiFonts, asse
                 padding: UiRect::horizontal(Val::Px(12.0)),
                 column_gap: Val::Px(7.0),
                 align_items: AlignItems::Center,
-                margin: UiRect::left(Val::Px(10.0)),
+                margin: UiRect::left(Val::Px(4.0)),
                 flex_shrink: 0.0,
                 ..default()
             },
@@ -139,6 +139,7 @@ pub fn spawn_selection_bar(bar: &mut ChildSpawnerCommands, fonts: &UiFonts, asse
         b.spawn((SelectionOpenInk, theme::icon(assets, "book", 16.0, theme::TEXT_3)));
         b.spawn((
             SelectionOpenInk,
+            theme::GivesWay(1),
             theme::label(fonts, "Library", theme::SM, Weight::Semibold, theme::TEXT_3),
             Pickable::IGNORE,
         ));
@@ -151,7 +152,7 @@ pub fn spawn_selection_bar(bar: &mut ChildSpawnerCommands, fonts: &UiFonts, asse
                 padding: UiRect::horizontal(Val::Px(12.0)),
                 column_gap: Val::Px(7.0),
                 align_items: AlignItems::Center,
-                margin: UiRect::left(Val::Px(8.0)),
+                margin: UiRect::left(Val::Px(2.0)),
                 flex_shrink: 0.0,
                 ..default()
             },
@@ -164,6 +165,7 @@ pub fn spawn_selection_bar(bar: &mut ChildSpawnerCommands, fonts: &UiFonts, asse
         b.spawn((SelectionPinInk, theme::icon(assets, "pin", 16.0, theme::TEXT_3)));
         b.spawn((
             SelectionPinInk,
+            theme::GivesWay(1),
             theme::label(fonts, "Pin", theme::SM, Weight::Semibold, theme::TEXT_3),
             Pickable::IGNORE,
         ));

@@ -213,7 +213,9 @@ pub fn spawn_vessel_picker(mut commands: Commands, fonts: Res<UiFonts>, assets: 
                     Node {
                         flex_wrap: FlexWrap::Wrap,
                         align_content: AlignContent::FlexStart,
-                        column_gap: Val::Px(10.0),
+                        // in step with the cards' widths (a share of the grid each), so the
+                        // columns fit on any screen
+                        column_gap: Val::Percent(1.6),
                         row_gap: Val::Px(10.0),
                         min_height: Val::Px(0.0),
                         overflow: Overflow::scroll_y(),

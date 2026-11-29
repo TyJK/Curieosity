@@ -90,6 +90,17 @@ pub struct Reaction {
 }
 
 impl Reaction {
+    /// What a save remembers this reaction by: its vessel and its reactants, the same pair the
+    /// recipe lookup keys on (`Heat:312`). Reaction ids are positions in the generated list and
+    /// move whenever a recipe is added, so they are never saved.
+    pub fn key(&self) -> String {
+        let mut ids: Vec<u32> = self.reactants.iter().map(|s| s.substance_id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        let ids: Vec<String> = ids.iter().map(u32::to_string).collect();
+        format!("{:?}:{}", self.process, ids.join("+"))
+    }
+
     /// The catalyst this reaction needs in the Catalyst Bed's slot, if any.
     pub fn required_catalyst(&self) -> Option<u32> {
         self.conditions.iter().find_map(|c| match c {
