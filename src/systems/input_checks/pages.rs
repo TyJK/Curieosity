@@ -1210,6 +1210,8 @@ fn goal_checks() -> Vec<Check> {
             }),
             Op::Until(state("the goal struck off", |w| w.resource::<PlayerProgress>().goals.is_empty()), 30),
             Op::Until(toast_says("Goal reached: Bronze"), 30),
+            Op::Wait(10),
+            Op::Shot("Bronze reached: the goal and the milestone's news"),
         ],
     ));
 

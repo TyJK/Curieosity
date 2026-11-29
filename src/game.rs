@@ -290,6 +290,7 @@ pub fn run() -> AppExit {
                 )
                     .chain(),
                 toasts::spawn_toasts_system,
+                toasts::toast_fit_system,
                 toasts::fade_toasts_system,
                 toasts::journal_input_system,
                 toasts::journal_view_system,

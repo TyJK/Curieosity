@@ -1251,7 +1251,8 @@ fn toast_says(want: &'static str) -> Verify {
                 }
             }
         }
-        if seen.iter().any(|t| t.starts_with(want)) {
+        // (news that arrives together shares a pop-up, a line each)
+        if seen.iter().any(|t| t.lines().any(|l| l.starts_with(want))) {
             Ok(())
         } else {
             Err(format!("no pop-up starting {want:?}; showing {seen:?}"))

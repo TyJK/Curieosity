@@ -868,6 +868,7 @@ pub fn hint_view_system(
         ResMut<ToastRoom>,
         Res<crate::ui::challenges::ChallengeMode>,
         Res<Assets<crate::data::pages::Pages>>,
+        Query<&ComputedNode, With<crate::components::ui_markers::ReactionCanvasRoot>>,
     ),
     mut root: Query<(&mut Node, &ComputedNode), With<HintRoot>>,
     mut button: Query<&mut Node, (With<HintButton>, Without<HintRoot>, Without<HintPanel>)>,
@@ -877,7 +878,7 @@ pub fn hint_view_system(
 ) {
     let (fonts, assets) = look;
     let (codex, rlib, tree, learn) = views;
-    let (dock, mut toast_room, challenge, pages) = room;
+    let (dock, mut toast_room, challenge, pages, bench) = room;
     let Ok((mut root_node, computed)) = root.single_mut() else { return };
     let wanted = settings.as_ref().is_none_or(|s| s.hint_button())
         && progress.ready
@@ -907,8 +908,12 @@ pub fn hint_view_system(
     if panel_node.max_height != max_h {
         panel_node.max_height = max_h;
     }
-    // the pop-ups rise above whatever shows here
-    let lift = if wanted {
+    // the pop-ups rise above whatever shows here; beside the open card, when the bench is wide
+    // enough to leave them room on its left (above it there may be none: it can be tall)
+    let bench_w = bench.iter().next().map(|c| c.size.x * c.inverse_scale_factor()).unwrap_or(1000.0);
+    let card_w = computed.size.x * computed.inverse_scale_factor();
+    let beside = wanted && open && card_w > 0.0 && bench_w - card_w - 40.0 >= 320.0;
+    let lift = if wanted && !beside {
         let h = computed.size.y * computed.inverse_scale_factor();
         if h > 0.0 {
             h + 10.0
@@ -919,9 +924,14 @@ pub fn hint_view_system(
         0.0
     };
     if let Ok(mut t) = toast_stack.single_mut() {
-        let want = Val::Px(dock.h + crate::ui::bench_controls::BAR_LIFT + 2.0 + lift);
-        if t.bottom != want {
-            t.bottom = want;
+        let bottom = Val::Px(dock.h + crate::ui::bench_controls::BAR_LIFT + 2.0 + lift);
+        let right = if beside { 14.0 + card_w + 12.0 } else { 14.0 };
+        // never wider than the room it has
+        let width = Val::Px((bench_w - right - 14.0).clamp(160.0, 460.0));
+        if t.bottom != bottom || t.right != Val::Px(right) || t.width != width {
+            t.bottom = bottom;
+            t.right = Val::Px(right);
+            t.width = width;
         }
     }
     let fit = (((dock.bench - lift - 14.0) / 50.0).floor().max(1.0) as usize).min(4);
