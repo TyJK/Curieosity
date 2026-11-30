@@ -200,16 +200,29 @@ pub struct ShelfMenu(pub bool);
 pub struct ShelfCategoryButton;
 #[derive(Component)]
 pub struct ShelfCategoryLabel;
+/// The category button's second line: the order, when it isn't the usual one.
+#[derive(Component)]
+pub struct ShelfOrderLabel;
 #[derive(Component)]
 pub struct ShelfCategoryMenu;
 #[derive(Component)]
 pub struct ShelfMenuBackdrop;
+/// One of the list's two groups (Order, Show): a column that wraps when the room is short.
+#[derive(Component)]
+pub struct ShelfMenuGroup;
+/// Marks an order in the shelf's list.
+#[derive(Component)]
+pub struct OrderTab(pub ShelfOrder);
+
+/// A row's width in the shelf's list.
+const MENU_ROW_W: f32 = 164.0;
 
 pub fn spawn_shelf_menu(mut commands: Commands, fonts: Res<UiFonts>) {
     commands
         .spawn((
             ShelfMenuBackdrop,
-            GlobalZIndex(800),
+            // over the pop-ups: a list the player opened is what they are looking at
+            GlobalZIndex(905),
             crate::ui::Button,
             crate::ui::focus::NoFocus,
             Node {
@@ -231,9 +244,10 @@ pub fn spawn_shelf_menu(mut commands: Commands, fonts: Res<UiFonts>) {
                     position_type: PositionType::Absolute,
                     left: Val::Px(0.0),
                     bottom: Val::Px(0.0),
-                    width: Val::Px(176.0),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(3.0),
+                    // the orders beside the filters
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::FlexStart,
+                    column_gap: Val::Px(10.0),
                     padding: UiRect::all(Val::Px(6.0)),
                     border: UiRect::all(Val::Px(1.0)),
                     border_radius: BorderRadius::all(Val::Px(theme::R_MD)),
@@ -244,27 +258,64 @@ pub fn spawn_shelf_menu(mut commands: Commands, fonts: Res<UiFonts>) {
                 theme::shadow(20.0, 6.0, 0.6),
             ))
             .with_children(|list| {
-                for (cat, label) in TABS {
-                    list.spawn((
-                        theme::button(
-                            theme::Kind::Row,
-                            Node {
-                                height: Val::Px(38.0),
-                                padding: UiRect::horizontal(Val::Px(12.0)),
-                                align_items: AlignItems::Center,
-                                ..default()
+                let row = || {
+                    theme::button(
+                        theme::Kind::Row,
+                        Node {
+                            width: Val::Px(MENU_ROW_W),
+                            height: Val::Px(38.0),
+                            padding: UiRect::horizontal(Val::Px(12.0)),
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        theme::R_SM,
+                    )
+                };
+                let group = || {
+                    (
+                        ShelfMenuGroup,
+                        Node {
+                            flex_direction: FlexDirection::Column,
+                            flex_wrap: FlexWrap::Wrap,
+                            align_content: AlignContent::FlexStart,
+                            column_gap: Val::Px(3.0),
+                            row_gap: Val::Px(3.0),
+                            ..default()
+                        },
+                    )
+                };
+                let caption = |words: &'static str| {
+                    (
+                        theme::label(&fonts, words, theme::XS, Weight::Bold, theme::TEXT_3),
+                        Node {
+                            width: Val::Px(MENU_ROW_W),
+                            padding: UiRect::new(Val::Px(12.0), Val::Px(0.0), Val::Px(4.0), Val::Px(2.0)),
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    )
+                };
+                let words = |w: &'static str| {
+                    (theme::label(&fonts, w, theme::SM, Weight::Semibold, theme::TEXT), Pickable::IGNORE)
+                };
+                list.spawn(group()).with_children(|g| {
+                    g.spawn(caption("ORDER"));
+                    for (order, label, tip) in ORDERS {
+                        g.spawn((row(), OrderTab(order), crate::ui::onboarding::Tip::Text(label, tip))).with_children(
+                            |r| {
+                                r.spawn(words(label));
                             },
-                            theme::R_SM,
-                        ),
-                        CategoryTab(cat),
-                    ))
-                    .with_children(|r| {
-                        r.spawn((
-                            theme::label(&fonts, label, theme::SM, Weight::Semibold, theme::TEXT),
-                            Pickable::IGNORE,
-                        ));
-                    });
-                }
+                        );
+                    }
+                });
+                list.spawn(group()).with_children(|g| {
+                    g.spawn(caption("SHOW"));
+                    for (cat, label) in TABS {
+                        g.spawn((row(), CategoryTab(cat))).with_children(|r| {
+                            r.spawn(words(label));
+                        });
+                    }
+                });
             });
         });
 }
@@ -275,12 +326,13 @@ pub fn shelf_menu_system(
     mut menu: ResMut<ShelfMenu>,
     opener: Query<(), (With<Clicked>, With<ShelfCategoryButton>)>,
     backdrop_tap: Query<(), (With<Clicked>, With<ShelfMenuBackdrop>)>,
-    chosen: Query<(), (With<Clicked>, With<CategoryTab>)>,
+    chosen: Query<(), (With<Clicked>, Or<(With<CategoryTab>, With<OrderTab>)>)>,
     button: Query<(&ComputedNode, &UiGlobalTransform), With<ShelfCategoryButton>>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     ui_scale: Res<UiScale>,
-    mut backdrop: Query<&mut Node, (With<ShelfMenuBackdrop>, Without<ShelfCategoryMenu>)>,
-    mut list: Query<&mut Node, (With<ShelfCategoryMenu>, Without<ShelfMenuBackdrop>)>,
+    mut backdrop: Query<&mut Node, (With<ShelfMenuBackdrop>, Without<ShelfCategoryMenu>, Without<ShelfMenuGroup>)>,
+    mut list: Query<(&mut Node, &ComputedNode), (With<ShelfCategoryMenu>, Without<ShelfMenuBackdrop>)>,
+    mut groups: Query<&mut Node, (With<ShelfMenuGroup>, Without<ShelfCategoryMenu>, Without<ShelfMenuBackdrop>)>,
 ) {
     if !opener.is_empty() {
         menu.0 = !menu.0;
@@ -296,15 +348,29 @@ pub fn shelf_menu_system(
     if !menu.0 {
         return;
     }
-    // just above its button, lined up with it
-    let (Ok((cn, gt)), Ok(w), Ok(mut n)) = (button.single(), windows.single(), list.single_mut()) else { return };
+    // just above its button, lined up with it, and kept on screen across
+    let (Ok((cn, gt)), Ok(w), Ok((mut n, menu_cn))) = (button.single(), windows.single(), list.single_mut()) else {
+        return;
+    };
     let k = cn.inverse_scale_factor();
     let top_left = (gt.translation - cn.size * 0.5) * k;
-    let screen_h = w.height() / ui_scale.0.max(0.01);
-    let (left, bottom) = (Val::Px(top_left.x.max(4.0)), Val::Px(screen_h - top_left.y + 4.0));
+    let scale = ui_scale.0.max(0.01);
+    let (screen_w, screen_h) = (w.width() / scale, w.height() / scale);
+    let menu_w = menu_cn.size.x * menu_cn.inverse_scale_factor();
+    let x = top_left.x.min(screen_w - menu_w - 4.0).max(4.0);
+    let (left, bottom) = (Val::Px(x), Val::Px(screen_h - top_left.y + 4.0));
+    // no taller than the room between the header and its button: a group wraps into a
+    // second column when it is short
+    let room = (top_left.y - theme::HEADER_H - 8.0).max(140.0);
     if n.left != left || n.bottom != bottom {
         n.left = left;
         n.bottom = bottom;
+    }
+    let max_h = Val::Px(room - 12.0);
+    for mut g in &mut groups {
+        if g.max_height != max_h {
+            g.max_height = max_h;
+        }
     }
 }
 
@@ -375,8 +441,6 @@ pub enum InvCategory {
     Solid,
     /// Locked previews from later stages (the Substance Library only; never on the shelf).
     Coming,
-    /// Everything, newest discovery first (the shelf only).
-    New,
 }
 
 impl InvCategory {
@@ -386,8 +450,7 @@ impl InvCategory {
     }
 }
 
-const TABS: [(InvCategory, &str); 10] = [
-    (InvCategory::New, "Newest first"),
+const TABS: [(InvCategory, &str); 9] = [
     (InvCategory::All, "All"),
     (InvCategory::Elements, "Elements"),
     (InvCategory::Compounds, "Compounds"),
@@ -397,6 +460,49 @@ const TABS: [(InvCategory, &str); 10] = [
     (InvCategory::Gas, "Gas"),
     (InvCategory::Liquid, "Liquid"),
     (InvCategory::Solid, "Solid"),
+];
+
+/// The order the shelf lays out what it shows (the shelf only). Also a Resource.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ShelfOrder {
+    /// Elements by atomic number, then compounds.
+    #[default]
+    Periodic,
+    /// The latest discoveries first.
+    Newest,
+    /// What the most recipes in the game take, first.
+    MostUses,
+    /// What the most recipes still to discover take, first: those that make something not
+    /// found yet.
+    UsesLeft,
+}
+
+impl ShelfOrder {
+    /// Its word on the category button (none for the usual order).
+    pub fn short(self) -> Option<&'static str> {
+        match self {
+            ShelfOrder::Periodic => None,
+            ShelfOrder::Newest => Some("Newest"),
+            ShelfOrder::MostUses => Some("Most uses"),
+            ShelfOrder::UsesLeft => Some("Uses left"),
+        }
+    }
+}
+
+/// The orders in the list: name, and what the hover says.
+const ORDERS: [(ShelfOrder, &str, &str); 4] = [
+    (ShelfOrder::Periodic, "Periodic", "Elements by atomic number, then compounds."),
+    (ShelfOrder::Newest, "Newest first", "Your latest discoveries first."),
+    (
+        ShelfOrder::MostUses,
+        "Most uses",
+        "What the most recipes in the game take, first: every recipe it goes into, counted.",
+    ),
+    (
+        ShelfOrder::UsesLeft,
+        "Most uses left",
+        "What you'll need most for the rest, first: the recipes it goes into that still make something you haven't found.",
+    ),
 ];
 
 /// Counts the distinct element symbols in a formula string, e.g.
@@ -426,7 +532,7 @@ fn distinct_elements(formula: &str) -> usize {
 pub fn matches_category(sub: &crate::data::substances::Substance, cat: InvCategory) -> bool {
     let is_element = distinct_elements(&sub.formula) == 1;
     match cat {
-        InvCategory::All | InvCategory::New => true,
+        InvCategory::All => true,
         InvCategory::Elements => is_element,
         InvCategory::Compounds => !is_element,
         InvCategory::Acids => sub.properties.contains(&Property::IsAcid),
@@ -615,18 +721,32 @@ pub fn spawn_inventory_panel(mut commands: Commands, fonts: Res<UiFonts>, assets
                         ),
                         ShelfCategoryButton,
                         crate::ui::onboarding::Tip::Text(
-                            "Show",
-                            "Pick which substances the shelf shows, or the newest first.",
+                            "Order and show",
+                            "Pick the order of the shelf, and which substances it shows.",
                         ),
                     ))
                     .with_children(|b| {
+                        // what it shows, and under it the order when it isn't the usual one
                         b.spawn((
-                            ShelfCategoryLabel,
                             theme::GivesWay(3),
-                            theme::label(&fonts, "All", theme::SM, Weight::Semibold, theme::TEXT),
-                            TextLayout::no_wrap(),
+                            Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(0.0), ..default() },
                             Pickable::IGNORE,
-                        ));
+                        ))
+                        .with_children(|words| {
+                            words.spawn((
+                                ShelfCategoryLabel,
+                                theme::label(&fonts, "All", theme::SM, Weight::Semibold, theme::TEXT),
+                                TextLayout::no_wrap(),
+                                Pickable::IGNORE,
+                            ));
+                            words.spawn((
+                                ShelfOrderLabel,
+                                theme::label(&fonts, "", theme::XS, Weight::Semibold, theme::CYAN),
+                                TextLayout::no_wrap(),
+                                Node { display: Display::None, margin: UiRect::top(Val::Px(-2.0)), ..default() },
+                                Pickable::IGNORE,
+                            ));
+                        });
                         b.spawn(theme::icon_down(&assets, 12.0, theme::TEXT_2));
                     });
                     // the search: tap to type (a phone's keyboard comes up), the x clears it
@@ -902,6 +1022,31 @@ fn shelf_key(s: &crate::data::substances::Substance) -> (u8, u32) {
     }
 }
 
+/// How many recipes take each substance in: all the game's, or (given the progress) only
+/// those still to discover, that make something not found yet. A recipe that takes a
+/// substance twice counts once.
+pub fn uses_counts(
+    db: &crate::resources::recipe_database::RecipeDatabase,
+    left: Option<&PlayerProgress>,
+) -> std::collections::HashMap<u32, u32> {
+    let mut out = std::collections::HashMap::new();
+    for r in &db.authored {
+        if let Some(progress) = left {
+            let new = |id: u32| !progress.discovered.contains(&id) && !db.transient.contains(&id);
+            if !r.products.iter().any(|s| new(s.substance_id)) {
+                continue;
+            }
+        }
+        let mut ids: Vec<u32> = r.reactants.iter().map(|s| s.substance_id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        for id in ids {
+            *out.entry(id).or_insert(0) += 1;
+        }
+    }
+    out
+}
+
 /// Keeps the shelf's list in step with the discovered set and the category. A new category
 /// or tile layout rebuilds it; a discovery only adds the new ids (popping in if they are in
 /// sight), so a shelf of a thousand tiles never rebuilds just because one more turned up.
@@ -912,17 +1057,23 @@ pub fn populate_inventory_system(
     game_data: Res<GameData>,
     substances_assets: Res<Assets<Substances>>,
     mut content_query: Query<&mut VirtualList, With<InventoryContent>>,
-    mut tabs: Query<(&CategoryTab, &mut theme::Skin)>,
-    mut cat_label: Query<&mut Text, (With<ShelfCategoryLabel>, Without<ShelfTitle>)>,
+    mut tabs: Query<(Option<&CategoryTab>, Option<&OrderTab>, &mut theme::Skin)>,
+    mut labels: (
+        Query<&mut Text, (With<ShelfCategoryLabel>, Without<ShelfTitle>, Without<ShelfOrderLabel>)>,
+        Query<(&mut Text, &mut Node), (With<ShelfOrderLabel>, Without<ShelfTitle>, Without<ShelfCategoryLabel>)>,
+    ),
     settings: Option<Res<crate::ui::settings::Settings>>,
     mut scroll_q: Query<&mut ScrollPosition, With<InventoryScroll>>,
     progress: Res<PlayerProgress>,
-    filter: Res<InvCategory>,
+    shown: (Res<InvCategory>, Res<ShelfOrder>),
     recipe_db: Option<Res<crate::resources::recipe_database::RecipeDatabase>>,
     dragging: Query<(), With<DragGhost>>,
     narrowing: (Res<ShelfSearch>, Res<crate::ui::hint::HintState>),
-    mut title_q: Query<(&mut Text, &mut TextColor), (With<ShelfTitle>, Without<ShelfCategoryLabel>)>,
-    mut layout: Local<Option<(InvCategory, bool, String, Option<u32>)>>,
+    mut title_q: Query<
+        (&mut Text, &mut TextColor),
+        (With<ShelfTitle>, Without<ShelfCategoryLabel>, Without<ShelfOrderLabel>),
+    >,
+    mut layout: Local<Option<(InvCategory, ShelfOrder, bool, String, Option<u32>)>>,
     mut pending: Local<bool>,
 ) {
     // Wait for the authored layer to be applied and the save/start set to be loaded.
@@ -935,12 +1086,14 @@ pub fn populate_inventory_system(
     let names_first = settings.as_ref().is_some_and(|s| s.names_first);
     // while a target is chosen the shelf is its kit (unless the kit is switched off)
     let (search, hint) = narrowing;
+    let (filter, order) = (*shown.0, *shown.1);
     let kit = hint.shelf_kit(settings.as_deref());
     let kit_ids: Option<std::collections::HashSet<u32>> = kit.map(|k| k.shelf().collect());
-    let key = (*filter, names_first, search.text.trim().to_lowercase(), kit.map(|k| k.target));
+    let key = (filter, order, names_first, search.text.trim().to_lowercase(), kit.map(|k| k.target));
     let rebuild = layout.as_ref() != Some(&key);
-    // newest first: a discovery goes to the front, so the list is laid out again
-    let reorder = *filter == InvCategory::New && progress.is_changed();
+    // a discovery changes these orders (the newest, what is left to make), so the list is
+    // laid out again
+    let reorder = order != ShelfOrder::Periodic && progress.is_changed();
     if !(rebuild || reorder || progress.is_changed() || *pending) {
         return;
     }
@@ -955,7 +1108,7 @@ pub fn populate_inventory_system(
             // a transient is used the moment it is made: there's nothing to keep
             progress.discovered.contains(&s.id)
                 && !s.is_transient()
-                && matches_category(s, *filter)
+                && matches_category(s, filter)
                 && search.matches(s)
                 && kit_ids.as_ref().is_none_or(|k| k.contains(&s.id))
         })
@@ -963,11 +1116,18 @@ pub fn populate_inventory_system(
     // pinned first, in the order they were pinned
     let pin =
         |s: &crate::data::substances::Substance| progress.pinned.iter().position(|&p| p == s.id).unwrap_or(usize::MAX);
-    if *filter == InvCategory::New {
-        let rank = progress.recency();
-        items.sort_by_key(|s| (pin(s), std::cmp::Reverse(rank.get(&s.id).copied().unwrap_or(0)), shelf_key(s)));
-    } else {
-        items.sort_by_key(|s| (pin(s), shelf_key(s)));
+    match order {
+        ShelfOrder::Newest => {
+            let rank = progress.recency();
+            items.sort_by_key(|s| (pin(s), std::cmp::Reverse(rank.get(&s.id).copied().unwrap_or(0)), shelf_key(s)));
+        }
+        ShelfOrder::MostUses | ShelfOrder::UsesLeft => {
+            let left = order == ShelfOrder::UsesLeft;
+            let uses = recipe_db.as_deref().map(|db| uses_counts(db, left.then_some(&*progress)));
+            let uses = uses.unwrap_or_default();
+            items.sort_by_key(|s| (pin(s), std::cmp::Reverse(uses.get(&s.id).copied().unwrap_or(0)), shelf_key(s)));
+        }
+        ShelfOrder::Periodic => items.sort_by_key(|s| (pin(s), shelf_key(s))),
     }
     if let Ok((mut t, mut c)) = title_q.single_mut() {
         let (text, color) = if kit.is_some() { ("KIT", theme::GOLD) } else { ("SHELF", theme::TEXT_2) };
@@ -991,7 +1151,7 @@ pub fn populate_inventory_system(
     if rebuild || reorder {
         // A new category, search or kit: jump back to the top so a short list doesn't open
         // parked below its content.
-        if layout.as_ref().is_some_and(|l| l.0 != key.0 || l.2 != key.2 || l.3 != key.3) {
+        if layout.as_ref().is_some_and(|l| l.0 != key.0 || l.1 != key.1 || l.3 != key.3 || l.4 != key.4) {
             for mut sp in &mut scroll_q {
                 sp.0.y = 0.0;
             }
@@ -1000,16 +1160,28 @@ pub fn populate_inventory_system(
         let had: std::collections::HashSet<u32> =
             if reorder && !rebuild { list.ids().iter().copied().collect() } else { Default::default() };
         *layout = Some(key);
-        for (tab, mut skin) in &mut tabs {
-            let active = tab.0 == *filter;
-            if skin.active != active {
+        for (cat, ord, mut skin) in &mut tabs {
+            let active = cat.is_some_and(|c| c.0 == filter) || ord.is_some_and(|o| o.0 == order);
+            if (cat.is_some() || ord.is_some()) && skin.active != active {
                 skin.active = active;
             }
         }
+        let (cat_label, order_label) = (&mut labels.0, &mut labels.1);
         if let Ok(mut t) = cat_label.single_mut() {
-            let words = if *filter == InvCategory::New { "Newest" } else { filter.label() };
+            if t.0 != filter.label() {
+                t.0 = filter.label().to_string();
+            }
+        }
+        if let Ok((mut t, mut n)) = order_label.single_mut() {
+            let (words, display) = match order.short() {
+                Some(o) => (o, Display::Flex),
+                None => ("", Display::None),
+            };
             if t.0 != words {
                 t.0 = words.to_string();
+            }
+            if n.display != display {
+                n.display = display;
             }
         }
         for e in list.clear() {
@@ -1018,7 +1190,7 @@ pub fn populate_inventory_system(
         let fresh: Vec<u32> =
             if had.is_empty() { Vec::new() } else { ids.iter().copied().filter(|id| !had.contains(id)).collect() };
         list.set(ids, fresh);
-        info!("Inventory: {} shown ({:?}), {} discovered", items.len(), *filter, progress.discovered.len());
+        info!("Inventory: {} shown ({:?}, {:?}), {} discovered", items.len(), filter, order, progress.discovered.len());
         return;
     }
 
@@ -1355,14 +1527,21 @@ pub fn pop_in_system(
     }
 }
 
-/// Clicking a category tab sets the active filter.
+/// Clicking a category tab sets the active filter; an order tab, the order.
 pub fn category_tab_system(
     clicked: Query<&CategoryTab, (With<Clicked>, With<Button>)>,
+    ordered: Query<&OrderTab, (With<Clicked>, With<Button>)>,
     mut filter: ResMut<InvCategory>,
+    mut order: ResMut<ShelfOrder>,
 ) {
     for tab in &clicked {
         if *filter != tab.0 {
             *filter = tab.0;
+        }
+    }
+    for tab in &ordered {
+        if *order != tab.0 {
+            *order = tab.0;
         }
     }
 }
@@ -1450,6 +1629,8 @@ pub fn spawn_vessel_chip(
             chip_cmd.insert(crate::components::ui_markers::InCatalystZone(v));
         }
     }
+    let chip_id = chip_cmd.id();
+    let steps = matches!(role, ChipRole::Ingredient(_)) && !ing.is_transient();
     chip_cmd.with_children(|chip| {
         if is_element_formula(&ing.formula) {
             chip.spawn((
@@ -1483,11 +1664,7 @@ pub fn spawn_vessel_chip(
         }
         chip.spawn((Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, ..default() }, Pickable::IGNORE))
             .with_children(|col| {
-                let formula = if ing.amount > 1 {
-                    format!("{} {}", ing.amount, crate::components::format_formula(&ing.formula))
-                } else {
-                    crate::components::format_formula(&ing.formula)
-                };
+                let formula = chip_formula_label(ing);
                 col.spawn((
                     ChipFormulaText,
                     Text::new(formula),
@@ -1504,6 +1681,164 @@ pub fn spawn_vessel_chip(
                     Pickable::IGNORE,
                 ));
             });
+        if steps {
+            // less and more, where amounts count (amount_stepper_system shows them)
+            chip.spawn((
+                AmountStepper,
+                Node { display: Display::None, column_gap: Val::Px(4.0), flex_shrink: 0.0, ..default() },
+                Pickable::IGNORE,
+            ))
+            .with_children(|s| {
+                for (delta, icon, tip) in [(-1, "minus", "One less"), (1, "plus", "One more")] {
+                    s.spawn((
+                        theme::button(
+                            theme::Kind::Secondary,
+                            Node {
+                                width: Val::Px(STEP_W),
+                                height: Val::Px(STEP_W),
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::Center,
+                                ..default()
+                            },
+                            theme::R_SM,
+                        ),
+                        AmountStep { chip: chip_id, delta },
+                        crate::ui::focus::NoFocus,
+                        crate::ui::onboarding::Tip::Text(tip, "Amounts count in this vessel."),
+                    ))
+                    .observe(keep_click)
+                    .observe(keep_press)
+                    .observe(keep_drag_start)
+                    .observe(keep_drag)
+                    .observe(keep_drag_end)
+                    .with_children(|b| {
+                        b.spawn(theme::icon(asset_server, icon, 14.0, theme::TEXT));
+                    });
+                }
+            });
+        }
     });
     chip_cmd.id()
+}
+
+/// A stepper button's size: a fingertip.
+const STEP_W: f32 = 30.0;
+
+/// The − and + beside a substance in a vessel, shown where the amounts count: in a vessel
+/// that weighs, and in every vessel with Balanced amounts on.
+#[derive(Component)]
+pub struct AmountStepper;
+/// One of them: which chip, and by how much.
+#[derive(Component)]
+pub struct AmountStep {
+    pub chip: Entity,
+    pub delta: i32,
+}
+
+// a stepper's taps and presses stay its own: not a tap on the substance (which would select
+// it, or take it out on a second tap) nor the start of dragging it away
+fn keep_click(mut t: On<bevy::picking::events::PointerClick>) {
+    t.propagate(false);
+}
+fn keep_press(mut t: On<bevy::picking::events::PointerPress>) {
+    t.propagate(false);
+}
+fn keep_drag_start(mut t: On<bevy::picking::events::PointerDragStart>) {
+    t.propagate(false);
+}
+fn keep_drag(mut t: On<bevy::picking::events::PointerDrag>) {
+    t.propagate(false);
+}
+fn keep_drag_end(mut t: On<bevy::picking::events::PointerDragEnd>) {
+    t.propagate(false);
+}
+
+/// The most of one substance a vessel takes.
+pub const MAX_AMOUNT: u32 = 99;
+
+/// A chip's formula line: "3 Co", or the formula alone for one.
+pub fn chip_formula_label(ing: &Ingredient) -> String {
+    if ing.amount > 1 {
+        format!("{} {}", ing.amount, crate::components::format_formula(&ing.formula))
+    } else {
+        crate::components::format_formula(&ing.formula)
+    }
+}
+
+/// Held this long, a stepper starts repeating (seconds)...
+const STEP_HOLD: f32 = 0.4;
+/// ...one step this often.
+const STEP_REPEAT: f32 = 0.07;
+
+/// Shows the steppers where amounts count (not in the bench's overview), and steps a chip's
+/// amount (1 to MAX_AMOUNT): a tap is one step, and held, a stepper repeats (Invar is sixteen
+/// iron to nine nickel).
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+pub fn amount_stepper_system(
+    settings: Option<Res<crate::ui::settings::Settings>>,
+    zoom: Res<crate::systems::drag_drop::BenchZoom>,
+    time: Res<Time<Real>>,
+    mut steppers: Query<(&mut Node, &ChildOf), With<AmountStepper>>,
+    in_vessel: Query<&crate::components::InVessel>,
+    vessels: Query<&crate::components::ui_markers::ProcessVessel>,
+    buttons: Query<(Entity, &AmountStep, Has<bevy::ui::Pressed>, Has<crate::ui::Clicked>)>,
+    mut chips: Query<(&mut Ingredient, &Children)>,
+    children: Query<&Children>,
+    mut texts: Query<&mut Text, With<ChipFormulaText>>,
+    mut held: Local<std::collections::HashMap<Entity, (f32, bool)>>,
+) {
+    let balanced = settings.as_ref().is_some_and(|s| s.balanced_amounts);
+    for (mut node, parent) in &mut steppers {
+        let weighs =
+            in_vessel.get(parent.parent()).ok().and_then(|v| vessels.get(v.0).ok()).is_some_and(|p| p.process.weighs());
+        // not in the bench's overview, where a substance is only its formula
+        let d = if (balanced || weighs) && !zoom.overview() { Display::Flex } else { Display::None };
+        if node.display != d {
+            node.display = d;
+        }
+    }
+    // (button, how long it has been held, whether it has repeated yet)
+    let dt = time.delta_secs();
+    let mut steps: Vec<&AmountStep> = Vec::new();
+    for (e, step, down, clicked) in &buttons {
+        if down {
+            let (t, repeated) = held.entry(e).or_insert((0.0, false));
+            let before = *t;
+            *t += dt;
+            if *t >= STEP_HOLD {
+                let n = ((*t - STEP_HOLD) / STEP_REPEAT) as u32 + 1;
+                let had = if before >= STEP_HOLD { ((before - STEP_HOLD) / STEP_REPEAT) as u32 + 1 } else { 0 };
+                for _ in had..n {
+                    steps.push(step);
+                }
+                *repeated = true;
+            }
+        } else if let Some((_, repeated)) = held.remove(&e) {
+            // let go: a tap is one step; a hold has stepped already
+            if clicked && !repeated {
+                steps.push(step);
+            }
+        } else if clicked {
+            steps.push(step);
+        }
+    }
+    held.retain(|e, _| buttons.contains(*e));
+    for step in steps {
+        let Ok((mut ing, kids)) = chips.get_mut(step.chip) else { continue };
+        let n = (ing.amount.max(1) as i32 + step.delta).clamp(1, MAX_AMOUNT as i32) as u32;
+        if n == ing.amount {
+            continue;
+        }
+        ing.amount = n;
+        let label = chip_formula_label(&ing);
+        let mut todo: Vec<Entity> = kids.iter().collect();
+        while let Some(c) = todo.pop() {
+            if let Ok(mut t) = texts.get_mut(c) {
+                t.0 = label.clone();
+            }
+            if let Ok(k) = children.get(c) {
+                todo.extend(k.iter());
+            }
+        }
+    }
 }

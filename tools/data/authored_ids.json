@@ -318,6 +318,18 @@
   "lib": true,
   "name": "Aluminum nitrate"
  },
+ "Al025HEA": {
+  "id": 1603,
+  "lib": false
+ },
+ "Al05HEA": {
+  "id": 1604,
+  "lib": false
+ },
+ "Al1HEA": {
+  "id": 1605,
+  "lib": false
+ },
  "Al2(SO4)3": {
   "id": 2066,
   "lib": true,
@@ -645,6 +657,10 @@
   "lib": true,
   "name": "Boron trichloride"
  },
+ "BDBA": {
+  "id": 1627,
+  "lib": false
+ },
  "BDMAPU": {
   "id": 936,
   "lib": false
@@ -933,8 +949,24 @@
   "id": 729,
   "lib": false
  },
+ "Bi2201": {
+  "id": 1646,
+  "lib": false
+ },
+ "Bi2212": {
+  "id": 1647,
+  "lib": false
+ },
+ "Bi2223": {
+  "id": 1648,
+  "lib": false
+ },
  "Bi2O3": {
   "id": 62,
+  "lib": false
+ },
+ "Bi2Te3": {
+  "id": 1665,
   "lib": false
  },
  "BiCl3": {
@@ -1179,6 +1211,10 @@
   "id": 1441,
   "lib": false
  },
+ "CALF20": {
+  "id": 1642,
+  "lib": false
+ },
  "CAN": {
   "id": 1334,
   "lib": false
@@ -1256,6 +1292,10 @@
   "id": 7899,
   "lib": true,
   "name": "Phosgene"
+ },
+ "COF5": {
+  "id": 1644,
+  "lib": false
  },
  "CPC": {
   "id": 791,
@@ -1471,6 +1511,10 @@
   "id": 767,
   "lib": false
  },
+ "Cantor": {
+  "id": 1606,
+  "lib": false
+ },
  "Caprolactam": {
   "id": 2336,
   "lib": true,
@@ -1549,6 +1593,10 @@
  },
  "CdSe": {
   "id": 265,
+  "lib": false
+ },
+ "CdSeQD": {
+  "id": 1673,
   "lib": false
  },
  "Ce2CO33": {
@@ -1804,6 +1852,10 @@
   "id": 676,
   "lib": false
  },
+ "CoCrFeNi": {
+  "id": 1602,
+  "lib": false
+ },
  "CoNO32": {
   "id": 633,
   "lib": false
@@ -1930,6 +1982,10 @@
   "id": 626,
   "lib": false
  },
+ "CrCoNi": {
+  "id": 1607,
+  "lib": false
+ },
  "CrEH3": {
   "id": 1156,
   "lib": false
@@ -1967,8 +2023,24 @@
   "id": 169,
   "lib": false
  },
+ "Cs4PbBr6": {
+  "id": 1663,
+  "lib": false
+ },
+ "CsBr": {
+  "id": 1660,
+  "lib": false
+ },
  "CsCl": {
   "id": 440,
+  "lib": false
+ },
+ "CsPb2Br5": {
+  "id": 1664,
+  "lib": false
+ },
+ "CsPbBr3": {
+  "id": 1662,
   "lib": false
  },
  "Cu(NO3)2": {
@@ -2032,6 +2104,10 @@
   "id": 8104,
   "lib": true,
   "name": "Copper sulfate"
+ },
+ "CuZrGlass": {
+  "id": 1621,
+  "lib": false
  },
  "CubicBN": {
   "id": 587,
@@ -2611,6 +2687,10 @@
   "id": 555,
   "lib": false
  },
+ "DiBrBenzene": {
+  "id": 1626,
+  "lib": false
+ },
  "DiPS": {
   "id": 844,
   "lib": false
@@ -3180,6 +3260,10 @@
   "lib": true,
   "name": "Ferrous sulfate"
  },
+ "FeSe": {
+  "id": 1651,
+  "lib": false
+ },
  "FeSi": {
   "id": 526,
   "lib": false
@@ -3527,12 +3611,24 @@
   "id": 81,
   "lib": false
  },
+ "H3BTC": {
+  "id": 1623,
+  "lib": false
+ },
  "H3PO2": {
   "id": 794,
   "lib": false
  },
  "H3PO4": {
   "id": 57,
+  "lib": false
+ },
+ "H3PZDC": {
+  "id": 1625,
+  "lib": false
+ },
+ "H4DOBDC": {
+  "id": 1624,
   "lib": false
  },
  "HAuCl4": {
@@ -3615,8 +3711,16 @@
   "id": 871,
   "lib": false
  },
+ "HHTP": {
+  "id": 1628,
+  "lib": false
+ },
  "HI": {
   "id": 262,
+  "lib": false
+ },
+ "HKUST1": {
+  "id": 1633,
   "lib": false
  },
  "HMBCG": {
@@ -3669,6 +3773,10 @@
   "id": 1328,
   "lib": false
  },
+ "HTSCable": {
+  "id": 1653,
+  "lib": false
+ },
  "Haemoglobin": {
   "id": 784,
   "lib": false
@@ -3705,6 +3813,10 @@
  },
  "HeptylCyclopentanone": {
   "id": 820,
+  "lib": false
+ },
+ "Heusler": {
+  "id": 1619,
   "lib": false
  },
  "Hexadecane": {
@@ -3776,6 +3888,10 @@
  },
  "HfO2": {
   "id": 612,
+  "lib": false
+ },
+ "Hg1223": {
+  "id": 1649,
   "lib": false
  },
  "Hg2Cl2": {
@@ -3878,6 +3994,10 @@
   "id": 1422,
   "lib": false
  },
+ "IRMOF3": {
+  "id": 1632,
+  "lib": false
+ },
  "ISDN": {
   "id": 1262,
   "lib": false
@@ -3907,8 +4027,20 @@
   "id": 776,
   "lib": false
  },
+ "InCl3": {
+  "id": 1674,
+  "lib": false
+ },
  "InP": {
   "id": 614,
+  "lib": false
+ },
+ "InPQD": {
+  "id": 1676,
+  "lib": false
+ },
+ "InPZnS": {
+  "id": 1677,
   "lib": false
  },
  "Indican": {
@@ -3926,6 +4058,10 @@
  },
  "Insulin": {
   "id": 601,
+  "lib": false
+ },
+ "Invar": {
+  "id": 1613,
   "lib": false
  },
  "Iodine131": {
@@ -4348,12 +4484,28 @@
   "id": 777,
   "lib": false
  },
+ "LLZO": {
+  "id": 1658,
+  "lib": false
+ },
+ "LMO": {
+  "id": 1656,
+  "lib": false
+ },
  "LNG": {
   "id": 563,
   "lib": false
  },
  "LOX": {
   "id": 554,
+  "lib": false
+ },
+ "LPSCl": {
+  "id": 1659,
+  "lib": false
+ },
+ "LTO": {
+  "id": 1657,
   "lib": false
  },
  "La2CO33": {
@@ -4728,12 +4880,32 @@
   "id": 1119,
   "lib": false
  },
+ "MIL100": {
+  "id": 1640,
+  "lib": false
+ },
+ "MIL101": {
+  "id": 1639,
+  "lib": false
+ },
+ "MIL53": {
+  "id": 1638,
+  "lib": false
+ },
  "MMA": {
   "id": 191,
   "lib": false
  },
  "MMEA": {
   "id": 1175,
+  "lib": false
+ },
+ "MOF2": {
+  "id": 1631,
+  "lib": false
+ },
+ "MOF303": {
+  "id": 1643,
   "lib": false
  },
  "MOF5": {
@@ -5069,6 +5241,10 @@
   "id": 663,
   "lib": false
  },
+ "MgB2": {
+  "id": 1650,
+  "lib": false
+ },
  "MgBr2": {
   "id": 8154,
   "lib": true,
@@ -5087,6 +5263,10 @@
   "id": 8137,
   "lib": true,
   "name": "Magnesium fluoride"
+ },
+ "MgMOF74": {
+  "id": 1641,
+  "lib": false
  },
  "MgO": {
   "id": 3287,
@@ -5161,6 +5341,10 @@
  },
  "MoS2": {
   "id": 97,
+  "lib": false
+ },
+ "MoS2Mono": {
+  "id": 1669,
   "lib": false
  },
  "Molasses": {
@@ -5247,6 +5431,10 @@
  },
  "NEthylaniline": {
   "id": 1445,
+  "lib": false
+ },
+ "NH2BDC": {
+  "id": 1630,
   "lib": false
  },
  "NH2OH": {
@@ -5342,6 +5530,14 @@
   "id": 889,
   "lib": false
  },
+ "NMC111": {
+  "id": 1654,
+  "lib": false
+ },
+ "NMC811": {
+  "id": 1655,
+  "lib": false
+ },
  "NMPI": {
   "id": 1276,
   "lib": false
@@ -5359,6 +5555,10 @@
   "id": 2132,
   "lib": true,
   "name": "Nitrogen dioxide"
+ },
+ "NO2BDC": {
+  "id": 1629,
+  "lib": false
  },
  "NOBS": {
   "id": 1298,
@@ -5696,8 +5896,20 @@
   "lib": true,
   "name": "Niobium pentoxide"
  },
+ "Nb3Sn": {
+  "id": 1652,
+  "lib": false
+ },
  "NbC": {
   "id": 518,
+  "lib": false
+ },
+ "NbMoTaW": {
+  "id": 1609,
+  "lib": false
+ },
+ "NbMoTaWV": {
+  "id": 1610,
   "lib": false
  },
  "NbTi": {
@@ -5756,6 +5968,18 @@
   "id": 3317,
   "lib": true,
   "name": "Nickel nitrate"
+ },
+ "Ni2MnGa": {
+  "id": 1620,
+  "lib": false
+ },
+ "Ni3Al": {
+  "id": 1617,
+  "lib": false
+ },
+ "NiAl": {
+  "id": 1618,
+  "lib": false
  },
  "NiCO3": {
   "id": 644,
@@ -5817,6 +6041,10 @@
   "id": 4481,
   "lib": true,
   "name": "Nifedipine"
+ },
+ "Nitinol": {
+  "id": 1612,
+  "lib": false
  },
  "NitroBenzaldehyde2": {
   "id": 1248,
@@ -6076,6 +6304,10 @@
   "lib": true,
   "name": "Tetrachloroethylene"
  },
+ "PCS": {
+  "id": 1680,
+  "lib": false
+ },
  "PCl3": {
   "id": 8080,
   "lib": true,
@@ -6092,6 +6324,10 @@
  },
  "PDMS": {
   "id": 219,
+  "lib": false
+ },
+ "PDMSi": {
+  "id": 1679,
   "lib": false
  },
  "PDO": {
@@ -6237,6 +6473,10 @@
   "id": 1448,
   "lib": false
  },
+ "PTMS3": {
+  "id": 1675,
+  "lib": false
+ },
  "PTSA4": {
   "id": 1486,
   "lib": false
@@ -6346,6 +6586,10 @@
   "id": 24,
   "lib": false
  },
+ "PbBr2": {
+  "id": 1661,
+  "lib": false
+ },
  "PbCO3": {
   "id": 37,
   "lib": false
@@ -6414,6 +6658,10 @@
  },
  "Perborate": {
   "id": 733,
+  "lib": false
+ },
+ "Permalloy": {
+  "id": 1614,
   "lib": false
  },
  "Perovskite": {
@@ -6997,6 +7245,10 @@
   "id": 785,
   "lib": false
  },
+ "Senkov": {
+  "id": 1611,
+  "lib": false
+ },
  "Serine": {
   "id": 6525,
   "lib": true,
@@ -7027,6 +7279,10 @@
   "id": 695,
   "lib": false
  },
+ "SiCFibre": {
+  "id": 1681,
+  "lib": false
+ },
  "SiCl4": {
   "id": 2049,
   "lib": true,
@@ -7050,6 +7306,14 @@
  },
  "Slag": {
   "id": 135,
+  "lib": false
+ },
+ "Sm2Co17": {
+  "id": 1616,
+  "lib": false
+ },
+ "SmCo5": {
+  "id": 1615,
   "lib": false
  },
  "Smalt": {
@@ -7732,6 +7996,18 @@
   "lib": true,
   "name": "Thymol"
  },
+ "Ti2AlC": {
+  "id": 1671,
+  "lib": false
+ },
+ "Ti3AlC2": {
+  "id": 1670,
+  "lib": false
+ },
+ "Ti3C2": {
+  "id": 1672,
+  "lib": false
+ },
  "TiB2": {
   "id": 524,
   "lib": false
@@ -7818,6 +8094,10 @@
   "id": 3022,
   "lib": true,
   "name": "Triolein"
+ },
+ "TripHEA": {
+  "id": 1608,
+  "lib": false
  },
  "TrisHCl": {
   "id": 904,
@@ -7906,6 +8186,14 @@
  },
  "UV3638": {
   "id": 1194,
+  "lib": false
+ },
+ "UiO66": {
+  "id": 1636,
+  "lib": false
+ },
+ "UiO66NH2": {
+  "id": 1637,
   "lib": false
  },
  "Ultem": {
@@ -8069,6 +8357,10 @@
   "id": 450,
   "lib": false
  },
+ "WhiteLED": {
+  "id": 1668,
+  "lib": false
+ },
  "WhiteVitriol": {
   "id": 675,
   "lib": false
@@ -8144,6 +8436,18 @@
   "lib": true,
   "name": "(+)-Xylose"
  },
+ "Y211": {
+  "id": 1645,
+  "lib": false
+ },
+ "YAG": {
+  "id": 1666,
+  "lib": false
+ },
+ "YAGCe": {
+  "id": 1667,
+  "lib": false
+ },
  "YBCO": {
   "id": 252,
   "lib": false
@@ -8163,6 +8467,14 @@
  },
  "Ytterbia": {
   "id": 434,
+  "lib": false
+ },
+ "ZIF67": {
+  "id": 1635,
+  "lib": false
+ },
+ "ZIF8": {
+  "id": 1634,
   "lib": false
  },
  "ZSM5": {
@@ -8237,8 +8549,16 @@
   "id": 69,
   "lib": false
  },
+ "ZrB2": {
+  "id": 1678,
+  "lib": false
+ },
  "ZrCl4": {
   "id": 443,
+  "lib": false
+ },
+ "ZrGlass": {
+  "id": 1622,
   "lib": false
  },
  "ZrO2": {

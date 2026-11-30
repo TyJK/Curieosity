@@ -76,6 +76,12 @@ ECELL, REACTOR, CYCLO, CRACKER, HIGHP = ("ElectrolyticCell", "NuclearReactor", "
                                          "Cracker", "HighPressure")
 DPRESS, FERM, BIOR, PULLER, CVD = "DiamondPress", "Fermenter", "Bioreactor", "CrystalPuller", "CvdChamber"
 CENT, ULTRA, CRYO = "Centrifuge", "Ultracentrifuge", "Cryostat"
+ARCMELT, SOLVO, TUBE, GLOVE = "ArcMelter", "Solvothermal", "TubeFurnace", "Glovebox"
+
+# The vessels that weigh (ProcessType::weighs in the game): a recipe there is its reactants
+# and their ratio (reduced to lowest terms), so one set of reactants can be two recipes at two
+# ratios, and a ratio no recipe has doesn't react.
+WEIGHED = {ARCMELT, SOLVO, TUBE, GLOVE}
 
 # process -> (vessel name, family, tier, catalyst slot). Mirrors VESSEL_SPECS in
 # src/data/common.rs: a vessel runs its family's recipes at its tier or below, and a
@@ -98,6 +104,8 @@ VESSELS = {
     FERM: ("Fermenter", "Biology", 1, False),    BIOR: ("Bioreactor", "Biology", 2, True),
     PULLER: ("Crystal Puller", "Fabrication", 1, False), CVD: ("CVD Chamber", "Fabrication", 2, True),
     CENT: ("Centrifuge", "Separation", 1, False), ULTRA: ("Ultracentrifuge", "Separation", 2, False),
+    ARCMELT: ("Arc Melter", "Heat", 5, False),   SOLVO: ("Solvothermal Reactor", "Mix", 3, False),
+    TUBE: ("Tube Furnace", "Fabrication", 3, True), GLOVE: ("Glovebox", "Mix", 4, False),
 }
 PROCESSES = set(VESSELS)
 START_PROCESSES = {MIX, HEAT}
@@ -170,6 +178,12 @@ class Epoch:
 
 def R(name, equation, process, desc, **kw):
     return Rx(name, equation, process, desc, **kw)
+
+
+def _gcd(a, b):
+    while b:
+        a, b = b, a % b
+    return a
 
 
 # --------------------------------------------------------------------------------------
@@ -478,6 +492,15 @@ def validate(content, strict=True):
                 errors.append(f"[{r.name}] unbalanced {r.equation}  (lhs-rhs {diff})")
         rset = frozenset(subs[k].id for _, k in lhs)
         sig = (r.process, rset)
+        if r.process in WEIGHED:
+            # there the ratio is part of the recipe (as the game matches it: in lowest terms)
+            amounts = collections.Counter()
+            for n, k in lhs:
+                amounts[subs[k].id] += n
+            g = 0
+            for i in amounts:
+                g = _gcd(g, amounts[i])
+            sig = (r.process, rset, tuple(amounts[i] // g for i in sorted(amounts)))
         if sig in seen:
             errors.append(f"[{r.name}] same vessel + reactants as [{seen[sig]}]")
         seen[sig] = r.name
@@ -491,6 +514,20 @@ def validate(content, strict=True):
 
     if any(id(r) not in parsed for r in rxns):
         return errors, warnings, {}, parsed, set()
+
+    # A vessel that weighs is the top of its family, and a vessel runs its family's lower tiers'
+    # recipes: it would say "not a ratio it knows" to one of theirs with the same reactants.
+    def reactant_ids(r):
+        return frozenset(subs[k].id for _, k in parsed[id(r)][0])
+    for r in rxns:
+        if r.process not in WEIGHED:
+            continue
+        fam, tier = VESSELS[r.process][1], VESSELS[r.process][2]
+        for q in rxns:
+            if (q.process not in WEIGHED and VESSELS[q.process][1] == fam and VESSELS[q.process][2] < tier
+                    and reactant_ids(q) == reactant_ids(r)):
+                errors.append(f"[{r.name}] has the reactants of [{q.name}] ({VESSELS[q.process][0]}), which the "
+                              f"{VESSELS[r.process][0]} would shadow")
 
     # Transients (IsTransient): made and used at once, never kept. The game lets one decay
     # unless a link carries it straight from the vessel that makes it into the one that uses
@@ -509,6 +546,8 @@ def validate(content, strict=True):
                 errors.append(f"[{m.name}] makes the transient {k} from another transient")
     for r in rxns:
         ins = [k for _, k in parsed[id(r)][0] if k in transient]
+        if ins and r.process in WEIGHED:
+            errors.append(f"[{r.name}] a weighing vessel takes what is weighed out, not a transient ({ins[0]})")
         if len(ins) > 1:
             errors.append(f"[{r.name}] takes two transients ({', '.join(ins)}): one link can carry only one in")
         if r.cat in transient:

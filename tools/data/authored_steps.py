@@ -441,12 +441,12 @@ split("2-Chlorobenzaldehyde",
         "The benzal chloride hydrolysed to the aldehyde.", wiki=_w, T=100))
 
 _w = W("Chloroxylenol")
-S(None, "Xylenol35", "3,5-Xylenol", "C8H10O", "Solid", "3,5-Xylenol",
+S(None, "Xylenol35", "3,5-Xylenol", "C8H10O", "Solid", "Xylenol",
   "Phenol with two methyl groups, made by aromatising isophorone: chlorinated, the antiseptic in "
   "Dettol.", smiles="Cc1cc(C)cc(O)c1")
 split("Chloroxylenol",
       R("3,5-Xylenol", "Isophorone -> Xylenol35 + Methane", CAT,
-        "Isophorone aromatised over alumina, losing a methyl group.", wiki="3,5-Xylenol", cat="Alumina", T=550),
+        "Isophorone aromatised over alumina, losing a methyl group.", wiki="Xylenol", cat="Alumina", T=550),
       R("Chloroxylenol", "Xylenol35 + Cl2 -> PCMX + HCl", FLASK,
         "3,5-Xylenol chlorinated: chloroxylenol, the antiseptic of Dettol (1932).", wiki=_w, T=40))
 

@@ -2,7 +2,7 @@
 """
 Curieosity vessel and UI art
 ============================
-Draws the twenty-eight vessels and the interface icons as SVG line art, programmatically: every
+Draws the thirty-two vessels and the interface icons as SVG line art, programmatically: every
 shape below is plain geometry, so the set stays consistent (one stroke weight, one corner
 style, one light direction) and anything can be tweaked by editing numbers.
 
@@ -629,6 +629,93 @@ def cryostat():
     return dict(outline=outline, fill=fill, accent=accent)
 
 
+def arc_melter():
+    outline = [
+        # the water-cooled copper hearth with three cups, its water in and out
+        rect(20, 92, 88, 14, 3),
+        path("M32 92 C32 100 44 100 44 92"), path("M58 92 C58 101 70 101 70 92"),
+        path("M84 92 C84 100 96 100 96 92"),
+        path("M30 106 L30 116 M98 106 L98 116"),
+        line(10, 116, 118, 116),
+        # the chamber on the hearth and its lid
+        path("M26 92 L26 46 C26 40 30 36 36 36 L92 36 C98 36 102 40 102 46 L102 92"),
+        rect(22, 30, 84, 6, 2),
+        # the stinger through the lid, its tungsten tip
+        line(64, 8, 64, 30), rect(60, 36, 8, 30, 2), path("M61.5 66 L64 73 L66.5 66"),
+        # argon in
+        path("M102 54 L114 54 L114 42"),
+        sheen("M32 50 C32 46 34 43 38 42"),
+    ]
+    # a weighed button of metal melting in the middle cup
+    fill = [ellipse(64, 93.5, 6.5, 3.5, SOLID)]
+    accent = [path("M64 74 L61 79 L66.5 81 L63 87", THIN),
+              circle(52, 84, 1.3, SOLID), circle(77, 83, 1.2, SOLID), circle(70, 78, 1.0, SOLID, 'opacity="0.7"')]
+    return dict(outline=outline, fill=fill, accent=accent)
+
+
+def solvothermal():
+    outline = [
+        # the steel body, its screw cap with grip lines, and the nut on top
+        path("M38 44 L38 104 C38 110 42 114 48 114 L80 114 C86 114 90 110 90 104 L90 44"),
+        rect(32, 30, 64, 14, 3),
+        path("M44 31 L44 43 M54 31 L54 43 M64 31 L64 43 M74 31 L74 43 M84 31 L84 43", THIN, 'opacity="0.55"'),
+        rect(54, 18, 20, 12, 2),
+        # the Teflon liner inside
+        path("M46 48 L46 100 C46 104 49 107 53 107 L75 107 C79 107 82 104 82 100 L82 48", THIN),
+        # the heating band round it
+        path("M38 74 L31 74 L31 96 L38 96 M90 74 L97 74 L97 96 L90 96"),
+        line(10, 118, 118, 118),
+    ]
+    fill = [path("M48 70 L80 70 L80 100 C80 103 78 105 75 105 L53 105 C50 105 48 103 48 100 Z", SOLID)]
+    # crystals growing in the hot solvent, and the heat
+    accent = [path("M57 94 L60.5 89 L64 94 L60.5 99 Z", THIN), path("M67 97 L69.5 93.5 L72 97 L69.5 100.5 Z", THIN),
+              path("M22 92 C18 88 22 84 18 80", THIN), path("M106 92 C110 88 106 84 110 80", THIN, 'opacity="0.6"')]
+    return dict(outline=outline, fill=fill, accent=accent)
+
+
+def tube_furnace():
+    outline = [
+        # the heater around the middle of the tube, on its legs, with its controller
+        rect(32, 40, 64, 52, 6), line(32, 66, 96, 66, THIN, 'opacity="0.5"'),
+        line(40, 92, 40, 106), line(88, 92, 88, 106), line(14, 108, 114, 108),
+        rect(56, 94, 16, 8, 2),
+        # the quartz tube through it, sealed at both ends, gas in and out
+        rect(8, 60, 112, 12, 6),
+        rect(4, 56, 7, 20, 2), rect(117, 56, 7, 20, 2),
+        path("M7.5 56 L7.5 42 L18 42"), path("M120.5 76 L120.5 90 L110 90"),
+        sheen("M16 63 L28 63"),
+    ]
+    # the boat of weighed powder in the hot zone
+    fill = [path("M52 64 L76 64 L73 70 L55 70 Z", SOLID)]
+    # the heating coils glowing, and the gas flowing
+    accent = [path("M36 52 L42 47 L48 52 L54 47 L60 52 L66 47 L72 52 L78 47 L84 52 L90 47", THIN),
+              path("M36 80 L42 85 L48 80 L54 85 L60 80 L66 85 L72 80 L78 85 L84 80 L90 85", THIN),
+              path("M22 38 L26 42 L22 46", THIN), path("M106 86 L102 90 L106 94", THIN, 'opacity="0.6"')]
+    return dict(outline=outline, fill=fill, accent=accent)
+
+
+def glovebox():
+    outline = [
+        # the sealed box on its stand, its window
+        rect(12, 30, 92, 62, 6), rect(20, 38, 76, 40, 4),
+        line(24, 92, 24, 110), line(92, 92, 92, 110), line(8, 112, 120, 112),
+        # two glove ports, the gloves reaching in
+        circle(42, 84, 7), circle(74, 84, 7),
+        path("M42 77 C40 70 44 64 46 60 M38 79 C36 72 38 66 40 62", THIN),
+        path("M74 77 C76 70 72 64 70 60 M78 79 C80 72 78 66 76 62", THIN),
+        # the antechamber on the side, and the gas line
+        rect(104, 52, 18, 20, 4), line(113, 52, 113, 72, THIN, 'opacity="0.55"'),
+        path("M58 30 L58 18 L72 18"),
+        sheen("M26 44 L26 56"),
+    ]
+    # a dish of something that air would spoil
+    fill = [path("M50 66 L66 66 L64 71 L52 71 Z", SOLID)]
+    # the dry argon: still, clean sparkles
+    accent = [path("M84 46 L84 52 M81 49 L87 49", THIN), path("M30 52 L30 56 M28 54 L32 54", THIN),
+              path("M60 46 L60 49 M58.5 47.5 L61.5 47.5", THIN, 'opacity="0.7"')]
+    return dict(outline=outline, fill=fill, accent=accent)
+
+
 VESSELS = {
     "mortar": mortar, "fire": fire, "ice_bath": ice_bath, "bloomery": bloomery,
     "still": still, "voltaic_cell": voltaic, "irradiator": irradiator,
@@ -639,6 +726,8 @@ VESSELS = {
     "high_pressure": high_pressure, "diamond_press": diamond_press, "fermenter": fermenter,
     "bioreactor": bioreactor, "crystal_puller": crystal_puller, "cvd_chamber": cvd_chamber,
     "centrifuge": centrifuge, "ultracentrifuge": ultracentrifuge, "cryostat": cryostat,
+    "arc_melter": arc_melter, "solvothermal": solvothermal, "tube_furnace": tube_furnace,
+    "glovebox": glovebox,
 }
 
 
@@ -819,6 +908,10 @@ PROCESS = {  # vessel -> (title, family colour, accent colour, sample contents c
     "centrifuge": ("Centrifuge", FAMILY["Separation"], (1.00, 0.92, 0.65), (0.98, 0.95, 0.85)),
     "ultracentrifuge": ("Ultracentrifuge", FAMILY["Separation"], (1.00, 0.85, 0.60), (0.85, 0.30, 0.30)),
     "cryostat": ("Cryostat", FAMILY["Cool"], (0.80, 0.97, 1.00), (0.75, 0.88, 1.00)),
+    "arc_melter": ("Arc Melter", FAMILY["Heat"], (0.70, 0.85, 1.00), (0.80, 0.82, 0.86)),
+    "solvothermal": ("Solvothermal Reactor", FAMILY["Mix"], (1.00, 0.35, 0.30), (0.85, 0.92, 0.98)),
+    "tube_furnace": ("Tube Furnace", FAMILY["Fabrication"], (1.00, 0.55, 0.20), (0.15, 0.15, 0.18)),
+    "glovebox": ("Glovebox", FAMILY["Mix"], (0.70, 0.85, 1.00), (0.95, 0.85, 0.40)),
 }
 
 

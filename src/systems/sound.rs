@@ -58,6 +58,10 @@ impl Family {
         use ProcessType::*;
         match p {
             Heat | Smelting | BlastFurnace | Cracker => Family::Fire,
+            ArcMelter => Family::Electric,
+            Solvothermal => Family::Pressure,
+            TubeFurnace => Family::Crystal,
+            Glovebox => Family::Glass,
             Mix => Family::Grind,
             Cool | AirLiquefier | Cryostat => Family::Cold,
             Distillation | Column | Flask => Family::Glass,

@@ -7,7 +7,7 @@ use crate::data::{
 };
 use crate::GameData;
 use bevy::prelude::*;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// A key for our reaction HashMap.
 /// It consists of the process used and a sorted list of
@@ -21,14 +21,57 @@ pub struct RecipeKey {
     /// We use a BTreeSet to guarantee the order is always
     /// the same, regardless of how the user added them.
     pub reactants: BTreeSet<u32>,
+    /// In a vessel that weighs (ProcessType::weighs): the amounts, in reactant id order,
+    /// reduced to lowest terms. Empty everywhere else.
+    pub ratio: Vec<u32>,
 }
 
 impl RecipeKey {
     /// A helper function to create a new RecipeKey from a
     /// list of reactant substance IDs and a process.
     pub fn new(process: ProcessType, reactant_ids: Vec<u32>) -> Self {
-        Self { process, reactants: reactant_ids.into_iter().collect() }
+        Self { process, reactants: reactant_ids.into_iter().collect(), ratio: Vec::new() }
     }
+
+    /// A reaction's own key: in a vessel that weighs, its equation's ratio too.
+    pub fn of(r: &Reaction) -> Self {
+        let mut k = Self::new(r.process.clone(), r.reactants.iter().map(|s| s.substance_id).collect());
+        if r.process.weighs() {
+            k.ratio = reduced_ratio(&equation_amounts(r));
+        }
+        k
+    }
+}
+
+/// A reaction's amounts by reactant (a reactant listed twice counts both times).
+pub fn equation_amounts(r: &Reaction) -> BTreeMap<u32, u32> {
+    let mut out = BTreeMap::new();
+    for s in &r.reactants {
+        *out.entry(s.substance_id).or_insert(0) += s.moles.max(1);
+    }
+    out
+}
+
+/// Amounts in reactant id order, divided by their greatest common divisor: 2:2:4 is 1:1:2.
+pub fn reduced_ratio(amounts: &BTreeMap<u32, u32>) -> Vec<u32> {
+    fn gcd(a: u32, b: u32) -> u32 {
+        if b == 0 {
+            a
+        } else {
+            gcd(b, a % b)
+        }
+    }
+    let g = amounts.values().fold(0, |g, &n| gcd(g, n)).max(1);
+    amounts.values().map(|n| n / g).collect()
+}
+
+/// How far apart two ratios of the same ingredients are, as shares of the whole.
+fn ratio_distance(a: &[u32], b: &[u32]) -> f32 {
+    let share = |v: &[u32]| {
+        let total = v.iter().sum::<u32>().max(1) as f32;
+        v.iter().map(|n| *n as f32 / total).collect::<Vec<f32>>()
+    };
+    share(a).iter().zip(share(b)).map(|(x, y)| (x - y).abs()).sum()
 }
 
 /// What a vessel would do with what is in it.
@@ -40,6 +83,9 @@ pub enum Lookup<'a> {
     NeedsTier(ProcessType),
     /// a vessel of another family could
     OtherVessel(ProcessType),
+    /// a vessel that weighs knows these ingredients, but not in this ratio: the nearest
+    /// recipe it knows for them
+    WrongRatio(&'a Reaction),
     Nothing,
 }
 
@@ -54,6 +100,9 @@ pub struct RecipeDatabase {
     /// Reactant set -> every process that reacts it. Used to hint "right ingredients,
     /// wrong vessel" when a combination fizzles.
     pub by_reactants: HashMap<BTreeSet<u32>, Vec<ProcessType>>,
+    /// In the vessels that weigh: (vessel, reactant set) with no ratio -> the ratios it has
+    /// recipes for.
+    pub ratios: HashMap<RecipeKey, Vec<Vec<u32>>>,
     /// Authored reactions in (epoch, id) order: the tech tree's nodes.
     pub authored: Vec<Reaction>,
     pub epochs: Vec<EpochDef>,
@@ -71,37 +120,70 @@ impl RecipeDatabase {
     /// its family at a lower tier; where two tiers know the same mix, the highest tier the
     /// vessel reaches wins ("a hotter furnace makes the better product").
     pub fn lookup(&self, vessel: &ProcessType, reactants: Vec<u32>) -> Lookup<'_> {
-        let key = RecipeKey::new(vessel.clone(), reactants);
+        self.find(vessel, reactants.into_iter().collect(), None)
+    }
+
+    /// What `vessel` makes of these amounts: as `lookup`, and a vessel that weighs takes
+    /// only a ratio it has a recipe for (n times over is the same ratio).
+    pub fn lookup_amounts(&self, vessel: &ProcessType, amounts: &BTreeMap<u32, u32>) -> Lookup<'_> {
+        self.find(vessel, amounts.keys().copied().collect(), Some(amounts))
+    }
+
+    /// The recipe a vessel of `process` runs for this set (and, if it weighs, these
+    /// amounts), or the nearest ratio it knows for the set.
+    fn own(
+        &self,
+        process: &ProcessType,
+        set: &BTreeSet<u32>,
+        amounts: Option<&BTreeMap<u32, u32>>,
+    ) -> Option<Lookup<'_>> {
+        let mut key = RecipeKey { process: process.clone(), reactants: set.clone(), ratio: Vec::new() };
+        if !process.weighs() {
+            return self.map.get(&key).map(Lookup::Runs);
+        }
+        let ratios = self.ratios.get(&key)?;
+        let want = match amounts {
+            Some(a) => reduced_ratio(a),
+            // asked without amounts (a planner, a hint): its first ratio
+            None => ratios[0].clone(),
+        };
+        if ratios.contains(&want) {
+            key.ratio = want;
+            return self.map.get(&key).map(Lookup::Runs);
+        }
+        let nearest =
+            ratios.iter().min_by(|a, b| ratio_distance(a, &want).total_cmp(&ratio_distance(b, &want))).cloned()?;
+        key.ratio = nearest;
+        self.map.get(&key).map(Lookup::WrongRatio)
+    }
+
+    fn find(&self, vessel: &ProcessType, set: BTreeSet<u32>, amounts: Option<&BTreeMap<u32, u32>>) -> Lookup<'_> {
         let tier = vessel.tier();
         let members = vessel.family_members();
         if members.is_empty() {
-            return match self.map.get(&key) {
-                Some(r) => Lookup::Runs(r),
-                None => self.elsewhere(vessel, &key),
+            return match self.own(vessel, &set, amounts) {
+                Some(l) => l,
+                None => self.elsewhere(vessel, &set),
             };
         }
+        // the highest tier first: a vessel that weighs and knows these ingredients says so
+        // when the ratio is off, rather than a lower tier running them as something else
         for m in members.iter().filter(|m| m.tier <= tier) {
-            let k = RecipeKey { process: m.process.clone(), reactants: key.reactants.clone() };
-            if let Some(r) = self.map.get(&k) {
-                return Lookup::Runs(r);
+            if let Some(l) = self.own(&m.process, &set, amounts) {
+                return l;
             }
         }
         for m in members.iter().rev().filter(|m| m.tier > tier) {
-            let k = RecipeKey { process: m.process.clone(), reactants: key.reactants.clone() };
-            if self.map.contains_key(&k) {
+            if self.own(&m.process, &set, None).is_some() {
                 return Lookup::NeedsTier(m.process.clone());
             }
         }
-        self.elsewhere(vessel, &key)
+        self.elsewhere(vessel, &set)
     }
 
-    fn elsewhere(&self, vessel: &ProcessType, key: &RecipeKey) -> Lookup<'_> {
+    fn elsewhere(&self, vessel: &ProcessType, set: &BTreeSet<u32>) -> Lookup<'_> {
         let fam = vessel.family();
-        match self
-            .by_reactants
-            .get(&key.reactants)
-            .and_then(|ps| ps.iter().find(|p| p.family() != fam || fam == "Other"))
-        {
+        match self.by_reactants.get(set).and_then(|ps| ps.iter().find(|p| p.family() != fam || fam == "Other")) {
             Some(p) => Lookup::OtherVessel(p.clone()),
             None => Lookup::Nothing,
         }
@@ -115,14 +197,22 @@ impl RecipeDatabase {
     /// gen_authored.py guarantees no two reactions share a (process, reactant set).
     pub fn from_authored(authored: &Reactions) -> Self {
         let mut map = HashMap::new();
+        let mut ratios: HashMap<RecipeKey, Vec<Vec<u32>>> = HashMap::new();
         for reaction in &authored.reactions {
-            let reactant_ids: Vec<u32> = reaction.reactants.iter().map(|sp| sp.substance_id).collect();
-            map.insert(RecipeKey::new(reaction.process.clone(), reactant_ids), reaction.clone());
+            let key = RecipeKey::of(reaction);
+            if reaction.process.weighs() {
+                let bare = RecipeKey { ratio: Vec::new(), ..key.clone() };
+                ratios.entry(bare).or_default().push(key.ratio.clone());
+            }
+            map.insert(key, reaction.clone());
         }
 
         let mut by_reactants: HashMap<BTreeSet<u32>, Vec<ProcessType>> = HashMap::new();
         for key in map.keys() {
-            by_reactants.entry(key.reactants.clone()).or_default().push(key.process.clone());
+            let ps = by_reactants.entry(key.reactants.clone()).or_default();
+            if !ps.contains(&key.process) {
+                ps.push(key.process.clone());
+            }
         }
 
         let mut authored_list: Vec<Reaction> = authored.reactions.clone();
@@ -144,6 +234,7 @@ impl RecipeDatabase {
         Self {
             map,
             by_reactants,
+            ratios,
             authored: authored_list,
             epochs: authored.epochs.clone(),
             start: authored.start.clone(),

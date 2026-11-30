@@ -122,6 +122,7 @@ pub fn run() -> AppExit {
         .init_resource::<FiredMilestones>()
         .init_resource::<SaveClock>()
         .init_resource::<InvCategory>()
+        .init_resource::<crate::ui::inventory::ShelfOrder>()
         .init_resource::<SelectedSubstance>()
         .init_resource::<crate::ui::detail_panel::LastTap>()
         .init_resource::<CodexState>()
@@ -233,6 +234,7 @@ pub fn run() -> AppExit {
                     fizzle_system,
                     crate::systems::reaction_check::decay_system,
                     crate::systems::reaction_check::merge_chips_system,
+                    crate::ui::inventory::amount_stepper_system,
                 ),
                 vessel_art_system,
                 crate::systems::reaction_check::vessel_fit_system,

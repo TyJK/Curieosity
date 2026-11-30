@@ -86,11 +86,16 @@ MILESTONE_PIGMENT_VIOLET_23,"Pigment Violet 23","Carbazole dioxazine violet: so 
 MILESTONE_TARTRAZINE,"Tartrazine","Tartrazine (1884): a coal-tar yellow that became the most familiar food colour in the world.",MILESTONE_TARTRAZINE_ACHIEVED.png,substance:4305:C16H9N4Na3O9S2
 MILESTONE_AMBROXIDE,"Ambroxide","Ambrox (Firmenich, 1950): the scent of ambergris, which sperm whales make, rebuilt from a herb.",MILESTONE_AMBROXIDE_ACHIEVED.png,substance:1498:C16H28O
 MILESTONE_ISONIAZID,"Isoniazid","Isoniazid (1952): with streptomycin, tuberculosis, the great killer of the 1800s, becomes curable.",MILESTONE_ISONIAZID_ACHIEVED.png,substance:6367:C6H7N3O
+MILESTONE_ZSM_5,"ZSM-5","Zeolites grow in sealed, heated water. Chemists took the trick to metal ions and organic linkers: the Solvothermal Reactor is unlocked, and in it the proportions are the recipe.",MILESTONE_ZSM_5_ACHIEVED.png,vessel:solvothermal
+MILESTONE_MOF_5,"MOF-5","Kitagawa, Robson and Yaghi share the 2025 Nobel Prize in Chemistry for metal-organic frameworks: crystals with more inside than outside, built to order.",MILESTONE_MOF_5_ACHIEVED.png,substance:266:Zn4O(C8H4O4)3
+MILESTONE_NEODYMIUM_MAGNET,"Neodymium Magnet","Sagawa's magnet is two neodymium, fourteen iron and one boron, and nothing else will do. The Arc Melter is unlocked: in it, the proportions are the recipe.",MILESTONE_NEODYMIUM_MAGNET_ACHIEVED.png,vessel:arc_melter
+MILESTONE_LITHIUM_COBALT_OXIDE,"Lithium Cobalt Oxide","Goodenough's cathode is a ceramic: weighed oxides and carbonates, ground and fired. The Tube Furnace is unlocked, where the gas around the powder decides as much as the heat.",MILESTONE_LITHIUM_COBALT_OXIDE_ACHIEVED.png,vessel:tube_furnace
+MILESTONE_HKUST_1,"HKUST-1","Emptied of water, HKUST-1 turns violet, and takes water back from damp air at once. The Glovebox is unlocked: dry argon, worked through rubber gloves, for what air or water spoils.",MILESTONE_HKUST_1_ACHIEVED.png,vessel:glovebox
 ERA_ANTIQUITY,"A new era: Antiquity","Glass, soap, steel and spirits: the crafts of the ancient world.",ERA_ANTIQUITY_ACHIEVED.png,era:II
 ERA_ALCHEMY,"A new era: Alchemy","The alchemists' acids dissolve almost anything, gold included.",ERA_ALCHEMY_ACHIEVED.png,era:III
 ERA_STEAM_REVOLUTION,"A new era: Steam & Revolution","Coal, steam and the new elements: chemistry becomes a science.",ERA_STEAM_REVOLUTION_ACHIEVED.png,era:IV
 ERA_INDUSTRY,"A new era: Industry","Dynamos, furnaces and fertiliser: chemistry becomes an industry.",ERA_INDUSTRY_ACHIEVED.png,era:V
 ERA_MODERN,"A new era: Modern","Plastics, antibiotics, the atom and the transistor.",ERA_MODERN_ACHIEVED.png,era:VI
 ERA_FRONTIER,"A new era: Frontier","Chips, genes and materials built one atomic layer at a time.",ERA_FRONTIER_ACHIEVED.png,era:VII
-EVERY_VESSEL,"Fully equipped","Unlock all 28 vessels.",EVERY_VESSEL_ACHIEVED.png,count:28
-EVERY_SUBSTANCE,"The whole of chemistry","Discover all 2999 substances in the game.",EVERY_SUBSTANCE_ACHIEVED.png,count:2999
+EVERY_VESSEL,"Fully equipped","Unlock all 32 vessels.",EVERY_VESSEL_ACHIEVED.png,count:32
+EVERY_SUBSTANCE,"The whole of chemistry","Discover all 3079 substances in the game.",EVERY_SUBSTANCE_ACHIEVED.png,count:3079
