@@ -589,7 +589,7 @@ pub fn pages_checks() -> Vec<Check> {
         "Touch",
         "Two fingers on the bench pan it: the vessel under one doesn't move, lift or get selected",
         vec![
-            setup(|w| place(w, ProcessType::Mix, 0)),
+            setup(|w| place(w, ProcessType::Mix)),
             Op::Wait(5),
             setup(|w| {
                 let c = card(w, ProcessType::Mix);
@@ -648,7 +648,7 @@ pub fn pages_checks() -> Vec<Check> {
         "The board lists the challenges; starting one sets the lab aside: its kit on the shelf, its vessels, and a bar with its route",
         vec![
             setup(new_game),
-            setup(|w| place(w, ProcessType::Mix, 0)),
+            setup(|w| place(w, ProcessType::Mix)),
             Op::Wait(5),
             Op::Click(marked::<OpenBoard>("the header's Challenges button")),
             Op::Until(
@@ -677,7 +677,7 @@ pub fn pages_checks() -> Vec<Check> {
         "A challenge scores: a reaction that doesn't go costs the step in hand 10, More hint 20; made steps keep their points; the finish gives stars and keeps the best; the lab comes back as it was",
         vec![
             setup(new_game),
-            setup(|w| place(w, ProcessType::Mix, 0)),
+            setup(|w| place(w, ProcessType::Mix)),
             setup(|w| {
                 let mut s = w.resource_mut::<Settings>();
                 s.hints = true;
@@ -1019,7 +1019,7 @@ fn goal_checks() -> Vec<Check> {
                 s.next_step = true;
                 s.kit = false;
             }),
-            setup(|w| place(w, ProcessType::Mix, 0)),
+            setup(|w| place(w, ProcessType::Mix)),
             Op::Wait(5),
             Op::Click(marked::<HintButton>("the Hint button")),
             Op::Until(state("the list is open", |w| w.resource::<HintState>().list_open), 30),

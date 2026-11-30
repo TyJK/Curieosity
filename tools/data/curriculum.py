@@ -560,6 +560,10 @@ VESSEL_TOPICS = {
     "DiamondPress": ["SyntheticDiamond", "Allotropy"],
     "CvdChamber": ["CVD", "Semiconductor"],
     "Cyclotron": ["CyclotronTopic", "Transmutation"],
+    "ArcMelter": ["Alloy", "Entropy"],
+    "Solvothermal": ["CoordinationComplex", "Crystallization"],
+    "TubeFurnace": ["Ceramic", "Superconductivity"],
+    "Glovebox": ["NobleGas", "Nanomaterials"],
 }
 
 # The events of each era of the game.

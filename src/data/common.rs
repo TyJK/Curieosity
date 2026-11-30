@@ -40,6 +40,11 @@ pub enum ProcessType {
     Centrifuge,
     Ultracentrifuge,
     Cryostat,
+    // the advanced vessels, where the amounts are part of the recipe
+    ArcMelter,
+    Solvothermal,
+    TubeFurnace,
+    Glovebox,
 }
 
 /// One vessel: its name, family, tier within the family, and art.
@@ -100,6 +105,10 @@ pub const VESSEL_SPECS: &[VesselSpec] = &[
     v("Crystal Puller", ProcessType::CrystalPuller, "Fabrication", 1, "crystal_puller", false, "Silicon this pure is worth growing into one flawless crystal, pulled slowly out of the melt."),
     v("Diamond Press", ProcessType::DiamondPress, "Pressure", 3, "diamond_press", true, "Cemented carbide anvils hold the 50,000 atmospheres that turn graphite into diamond."),
     v("CVD Chamber", ProcessType::CvdChamber, "Fabrication", 2, "cvd_chamber", true, "Transistors need thin films laid down almost atom by atom: chemical vapour deposition."),
+    v("Arc Melter", ProcessType::ArcMelter, "Heat", 5, "arc_melter", false, "Weighed metals melted together under argon on a water-cooled copper hearth, flipped and remelted until even: an arc melter makes an alloy of exactly the proportions put in."),
+    v("Solvothermal Reactor", ProcessType::Solvothermal, "Mix", 3, "solvothermal", false, "A Teflon-lined steel vessel holds a hot solvent above its boiling point for days, long enough for metal ions and organic linkers to settle into crystals with pores of one exact size."),
+    v("Tube Furnace", ProcessType::TubeFurnace, "Fabrication", 3, "tube_furnace", true, "Ceramic oxides like Goodenough's cathode are ground, weighed and fired in a quartz tube through which a chosen gas flows: oxygen, argon or hydrogen. In it the proportions are the recipe, and the gas sets what forms."),
+    v("Glovebox", ProcessType::Glovebox, "Mix", 4, "glovebox", false, "Lead halide perovskites spoil in damp air, and lithium sulfides and quantum dots in any air at all: a sealed box of dry argon, worked through rubber gloves. In it the proportions are the recipe."),
     v("Cyclotron", ProcessType::Cyclotron, "Radiation", 3, "cyclotron", false, "Reaching elements beyond neptunium means firing particles at targets, and a cyclotron accelerates them."),
 ];
 
@@ -113,6 +122,15 @@ impl ProcessType {
     }
     pub fn tier(&self) -> u8 {
         self.spec().map(|s| s.tier).unwrap_or(1)
+    }
+    /// Whether the vessel weighs what goes in: its recipes are their ingredients and the
+    /// ratio between them, so a different ratio of the same ingredients can be another
+    /// recipe, and a ratio no recipe has doesn't react.
+    pub fn weighs(&self) -> bool {
+        matches!(
+            self,
+            ProcessType::ArcMelter | ProcessType::Solvothermal | ProcessType::TubeFurnace | ProcessType::Glovebox
+        )
     }
     pub fn has_catalyst_slot(&self) -> bool {
         self.spec().is_some_and(|s| s.catalyst_slot)

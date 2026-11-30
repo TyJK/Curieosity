@@ -7,16 +7,18 @@
 //
 // Run with `cargo test --release` (the packed substance library is several MB of RON,
 // slow to parse in a debug build).
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use chem_alchemy::data::common::{un_class_name, Grade, ProcessType, Property};
 use chem_alchemy::data::pages::Pages;
-use chem_alchemy::data::reactions::Reactions;
+use chem_alchemy::data::reactions::{Reaction, Reactions};
 use chem_alchemy::data::substances::{SubstancePatches, Substances};
 use chem_alchemy::resources::player_progress::{SaveData, SAVE_VERSION};
-use chem_alchemy::resources::recipe_database::{Lookup, RecipeDatabase, RecipeKey, MAX_GRANT, MAX_MILESTONE_GAP};
+use chem_alchemy::resources::recipe_database::{
+    equation_amounts, reduced_ratio, Lookup, RecipeDatabase, RecipeKey, MAX_GRANT, MAX_MILESTONE_GAP,
+};
 use chem_alchemy::systems::achievements::{achievement_list, achievements_csv};
 use chem_alchemy::ui::credits::{text_credit, GIVING, HOW_MADE, MADE_BY, PRIVACY, SECTIONS, TEXT_SOURCES};
 use chem_alchemy::ui::hint::{base_materials, decoy_count, makes_target, offer, plan_kit, targets, toward, MAX_STEPS};
@@ -199,7 +201,8 @@ fn authored_recipes_are_unique_and_win_collisions() {
     let mut seen: HashMap<RecipeKey, u32> = HashMap::new();
     let mut dupes = Vec::new();
     for r in &c.db.authored {
-        let key = RecipeKey::new(r.process.clone(), r.reactants.iter().map(|s| s.substance_id).collect());
+        // in a vessel that weighs, the key carries the ratio too
+        let key = RecipeKey::of(r);
         if let Some(other) = seen.insert(key.clone(), r.id) {
             dupes.push(format!("{} and {} share {:?}", other, r.id, key));
         }
@@ -1093,6 +1096,45 @@ fn pewter_and_solder_are_different_mixes() {
         Lookup::Runs(r) => assert!(r.products.iter().any(|p| p.substance_id == solder)),
         _ => panic!("pewter and lead don't make solder"),
     }
+}
+
+/// In a vessel that weighs, the ratio is part of the recipe: each recipe runs at its own
+/// ratio (and at whole multiples of it), a ratio another recipe of the same ingredients has
+/// makes that one instead, any other ratio doesn't react but names the nearest recipe, and
+/// some sets of ingredients really do make different things at different ratios.
+#[test]
+fn a_vessel_that_weighs_tells_ratios_apart() {
+    let c = content();
+    let times = |r: &Reaction, n: u32| -> BTreeMap<u32, u32> {
+        equation_amounts(r).into_iter().map(|(id, m)| (id, m * n)).collect()
+    };
+    let weighed: Vec<&Reaction> = c.db.authored.iter().filter(|r| r.process.weighs()).collect();
+    assert!(weighed.len() >= 30, "only {} recipes in the vessels that weigh", weighed.len());
+    for r in &weighed {
+        for n in [1, 3] {
+            match c.db.lookup_amounts(&r.process, &times(r, n)) {
+                Lookup::Runs(x) => assert_eq!(x.id, r.id, "{} at {n} times its ratio runs {}", r.name, x.name),
+                other => panic!("{} at {n} times its ratio: {other:?}", r.name),
+            }
+        }
+        if equation_amounts(r).len() < 2 {
+            continue;
+        }
+        // one more of its first ingredient
+        let mut off = times(r, 1);
+        *off.values_mut().next().unwrap() += 1;
+        let bare = RecipeKey { ratio: Vec::new(), ..RecipeKey::of(r) };
+        let known = c.db.ratios.get(&bare).is_some_and(|rs| rs.contains(&reduced_ratio(&off)));
+        match c.db.lookup_amounts(&r.process, &off) {
+            Lookup::Runs(x) if known => assert_eq!(RecipeKey::of(x).ratio, reduced_ratio(&off), "{}", r.name),
+            Lookup::WrongRatio(near) if !known => {
+                assert!(near.process.weighs() && RecipeKey::of(near).reactants == bare.reactants, "{}", r.name)
+            }
+            other => panic!("{} one off its ratio: {other:?}", r.name),
+        }
+    }
+    let sets = c.db.ratios.values().filter(|rs| rs.len() >= 2).count();
+    assert!(sets >= 3, "only {sets} sets of ingredients make different things at different ratios");
 }
 
 /// No page says the same sentence twice: the lead sums its article up, so a section that

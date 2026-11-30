@@ -269,7 +269,7 @@ N("CaSi2", "Calcium Silicide", "CaSi2", "Solid", "Calcium silicon alloy used to 
 N("FeSi", "Ferrosilicon", "FeSi", "Solid", "Iron-silicon alloy, the steelmaker's deoxidiser and the reducing agent of the Pidgeon magnesium process; in WWII it filled hydrogen generators for barrage balloons.", "Ferrosilicon", color="#8a9098", props=["IsMetal"])
 N("FeCr2", "Ferrochrome", "FeCr2", "Solid", "Iron with 50-70% chromium, smelted straight from chromite; four-fifths of it goes into stainless steel.", "Ferrochrome", color="#9098a0", props=["IsMetal"])
 N("FeV", "Ferrovanadium", "FeV", "Solid", "The vanadium alloy that makes tough, springy steels; Henry Ford built the Model T's chassis from vanadium steel.", "Ferrovanadium", color="#90a0a8", props=["IsMetal"])
-N("Alundum", "Fused Alumina", "Al2O3", "Solid", "Alumina melted in the arc furnace and recrystallised as corundum: Norton's 'Alundum' (1900), the grit of grinding wheels and sandpaper.", "Fused_alumina", color="#c8b8a8")
+N("Alundum", "Fused Alumina", "Al2O3", "Solid", "Alumina melted in the arc furnace and recrystallised as corundum: Norton's 'Alundum' (1900), the grit of grinding wheels and sandpaper.", "Alundum", color="#c8b8a8")
 N("NaClO4", "Sodium Perchlorate", "NaClO4", "Solid", "Made by electrolysing sodium chlorate further; the starting point of every other perchlorate.", "Sodium_perchlorate")
 N("H2S2O8", "Peroxydisulfuric Acid", "H2S2O8", "Solid", "Marshall's acid (1891), made at a platinum anode from cold sulfuric acid. It was the industrial source of hydrogen peroxide from 1908.", "Peroxydisulfuric_acid")
 N("KMnO4", "Potassium Permanganate", "KMnO4", "Solid", "Deep purple crystals, a strong oxidiser. Henry Condy sold it as a disinfectant ('Condy's crystals', 1857); it treats water and was the flash in early photography.", "Potassium_permanganate", color="#7a1a8a")
@@ -355,7 +355,7 @@ E4.reactions += [
     R("Ferrovanadium", "V2O5 + 2 Fe + 5 Coke -> 2 FeV + 5 CO", ARC,
       "Vanadium oxide reduced into molten iron.", wiki="Ferrovanadium", T=1800, dh=700),
     R("Norton's Alundum", "Alumina -> Alundum", ARC,
-      "Charles Jacobs fused bauxite in an arc furnace in 1897; the Norton Company sold the crushed result as Alundum.", wiki="Fused_alumina", T=2100, dh=110),
+      "Charles Jacobs fused bauxite in an arc furnace in 1897; the Norton Company sold the crushed result as Alundum.", wiki="Alundum", T=2100, dh=110),
     R("Heroult's Arc Steel", "PigIron + Limestone + O2 -> Steel + Slag + CO2", ARC,
       "Paul Heroult's electric arc furnace (La Praz, 1900): heat with no fuel to dirty the steel. Today it melts most of the world's scrap.",
       wiki="Electric_arc_furnace#History", exact=False, T=1650),
@@ -450,7 +450,7 @@ E4.reactions += [
       wiki="Kraft_process", exact=False, T=170, P=8),
     R("Sand-Lime Brick", "Ca(OH)2 + Sand -> Wollastonite + H2O", PRESS,
       "Lime and sand pressed into bricks and steamed in an autoclave: calcium silicate binds them (Michaelis, 1880).",
-      wiki="Sand-lime_brick", T=190, P=12, dh=-90),
+      wiki="Calcium_silicate_brick", T=190, P=12, dh=-90),
     R("Vacuum Distillation", "Bitumen -> LubeOil + ParaffinWax", COLUMN,
       "The residue of crude oil distilled again under vacuum, below the temperature at which it would crack: lubricating oils and wax.",
       wiki="Vacuum_distillation#Industrial-scale_application", exact=False, T=400),
@@ -594,7 +594,7 @@ E5.reactions += [
       wiki="Adiponitrile#Production", dh=300),
     R("Norsk Hydro's Heavy Water", "H2O -> HeavyWater", ECELL,
       "Heavy water concentrates in the residue of electrolysis cells; Vemork's was the target of the Allied sabotage raids of 1943.",
-      wiki="Norsk_Hydro_heavy_water_sabotage", exact=False),
+      wiki="Norwegian_heavy_water_sabotage", exact=False),
     R("Electrolytic Manganese", "2 MnSO4 + 2 H2O -> 2 Mn + O2 + 2 H2SO4", ECELL,
       "Manganese plated from purified sulfate solution: 99.9% pure, for aluminium alloys and batteries.", wiki="Manganese#Production", dh=500),
     R("Bacon's Fuel Cell", "2 H2 + O2 -> 2 H2O", ECELL,
@@ -716,7 +716,7 @@ E5.reactions += [
 N("Insulin", "Human Insulin", "C257H383N65O77S6", "Solid", "Banting and Best's hormone (Toronto, 1921) came from pig and cow pancreas until Genentech had E. coli make the human protein (1978).", "Insulin_(medication)#History")
 N("Chymosin", "Chymosin", "mixture", "Solid", "The milk-clotting enzyme of calf rennet. Made by microbes since 1990, it now curdles most of the world's cheese.", "Chymosin", balance="C")
 N("PDO", "1,3-Propanediol", "C3H8O2", "Liquid", "A diol DuPont and Genencor taught E. coli to make from corn sugar (2006), for the polyester Sorona.", "1,3-Propanediol", smiles="OCCCO")
-N("ArtemisinicAcid", "Artemisinic Acid", "C15H22O2", "Solid", "The precursor of artemisinin, made by yeast given wormwood genes (Jay Keasling, 2006; Sanofi production 2013).", "Artemisinic_acid", smiles="CC1=CC2C(CC1)C(C)CCC2C(=C)C(=O)O")
+N("ArtemisinicAcid", "Artemisinic Acid", "C15H22O2", "Solid", "The precursor of artemisinin, made by yeast given wormwood genes (Jay Keasling, 2006; Sanofi production 2013).", "Artemisinin", smiles="CC1=CC2C(CC1)C(C)CCC2C(=C)C(=O)O")
 L("Lovastatin", "Lovastatin", "C24H36O5", "Solid")
 N("PHB", "Polyhydroxybutyrate", "(C4H6O2)n", "Solid", "A polyester bacteria store as fat (Lemoigne, 1926); ICI sold it as Biopol, a plastic that rots in soil.", "Polyhydroxybutyrate", balance="C4H6O2", props=["IsPolymer"])
 N("Avermectin", "Avermectin", "C48H72O14", "Solid", "Satoshi Omura found the microbe at a Japanese golf course; William Campbell found its avermectins killed parasitic worms (Nobel, 2015).", "Avermectin")
@@ -768,7 +768,7 @@ E6.reactions += [
       "Mobil's MTG process (1976; New Zealand plant 1985): ZSM-5's channels build methanol up into gasoline-sized molecules and no bigger.",
       wiki="Methanol_to_gasoline", cat="ZSM5", T=400, dh=-400),
     R("Methanol to Olefins", "2 Methanol -> Ethylene + 2 H2O", CAT,
-      "Methanol dehydrated over a zeolite into ethylene and propylene: plastics from coal or biomass.", wiki="Methanol-to-olefins", cat="ZSM5", T=450, dh=-30),
+      "Methanol dehydrated over a zeolite into ethylene and propylene: plastics from coal or biomass.", wiki="Methanol-to-olefin", cat="ZSM5", T=450, dh=-30),
     R("Three-Way Catalyst", "2 CO + 2 NO -> 2 CO2 + N2", CRACKER,
       "Platinum and rhodium on a ceramic honeycomb (1975 on): carbon monoxide strips the oxygen from nitric oxide in a car's exhaust.",
       wiki="Catalytic_converter#Three-way", cat="Rh", T=400, dh=-747),
@@ -824,7 +824,7 @@ E6.reactions += [
       wiki="Ammonium_perchlorate_composite_propellant", dh=-9000),
     R("Fossil-Free Steel", "Hematite + 3 H2 -> 2 Fe + 3 H2O", BLAST,
       "HYBRIT's pilot plant in Lulea (2021) reduced iron ore with hydrogen from wind-powered electrolysis: steel whose exhaust is water.",
-      wiki="Hydrogen_steelmaking", T=800, dh=96),
+      wiki="Direct_reduced_iron", T=800, dh=96),
 ]
 N("NH4ClO4", "Ammonium Perchlorate", "NH4ClO4", "Solid", "The oxidiser of solid rocket fuel, made by metathesis from sodium perchlorate; the 1988 PEPCON plant explosion in Nevada was felt 16 km away.", "Ammonium_perchlorate")
 E5.reactions += [
@@ -899,21 +899,21 @@ for _k, _n, _f, _c, _d, _w in [
     ("WhiteVitriol", "White Vitriol", "ZnSO4·7H2O", "#f8f8f8", "Zinc sulfate heptahydrate, goslarite; an old eye-wash and a source of zinc in feed.", "Zinc_sulfate"),
     ("CoCl2Hex", "Cobalt Chloride Hexahydrate", "CoCl2·6H2O", "#e04070", "Deep pink crystals that turn blue as they lose their water.", "Cobalt(II)_chloride#Properties"),
     ("ChromeAlum", "Chrome Alum", "KCr(SO4)2·12H2O", "#4a2060", "Deep purple octahedra, the most beautiful crystals a school lab can grow.", "Chrome_alum"),
-    ("FeSCN3", "Iron(III) Thiocyanate", "Fe(SCN)3", "#900010", "The blood-red colour that reveals even traces of ferric iron.", "Iron(III)_thiocyanate"),
+    ("FeSCN3", "Iron(III) Thiocyanate", "Fe(SCN)3", "#900010", "The blood-red colour that reveals even traces of ferric iron.", "Thiocyanate"),
     ("EthylLactate", "Ethyl Lactate", "C5H10O3", "#f8f8f8", "A biodegradable solvent made from corn sugar and ethanol, replacing chlorinated solvents.", "Ethyl_lactate"),
     ("EthylSalicylate", "Ethyl Salicylate", "C9H10O3", "#f8f8f8", "The wintergreen-scented ester of salicylic acid and ethanol, in perfumes and flavours.", "Ethyl_salicylate"),
     ("MethylPropionate", "Methyl Propionate", "C4H8O2", "#f8f8f8", "A rum-like ester and a step toward methyl methacrylate in the Alpha process.", "Methyl_propionate"),
     ("IsoamylButyrate", "Isoamyl Butyrate", "C9H18O2", "#f8f8f8", "Smells of apricot and pear drops.", "Isoamyl_butyrate"),
-    ("BenzylFormate", "Benzyl Formate", "C8H8O2", "#f8f8f8", "A fruity, jasmine-like ester.", "Benzyl_formate"),
-    ("EthylAnthranilate", "Ethyl Anthranilate", "C9H11NO2", "#f8f8f8", "The grape-and-orange-blossom ester, also used to scare birds off crops.", "Ethyl_anthranilate"),
+    ("BenzylFormate", "Benzyl Formate", "C8H8O2", "#f8f8f8", "A fruity, jasmine-like ester.", "https://pubchem.ncbi.nlm.nih.gov/compound/Benzyl%20formate"),
+    ("EthylAnthranilate", "Ethyl Anthranilate", "C9H11NO2", "#f8f8f8", "The grape-and-orange-blossom ester of perfumers; mosquitoes shun it as they shun DEET.", "Anthranilate-based_insect_repellents"),
 ]:
     N(_k, _n, _f, "Solid", _d, _w, color=_c)
 for _k in ("EthylLactate", "EthylSalicylate", "MethylPropionate", "IsoamylButyrate", "BenzylFormate", "EthylAnthranilate", "GeCl4"):
     SUBSTANCES[_k].state = "Liquid"
 SUBSTANCES["Struvite"].balance = "MgNH4PO4H12O6"
-L("ZnOAc2", "Zinc acetate", "Zn(C2H3O2)2", "Solid", name="Zinc Acetate")
+L("ZnOAc2", "Zinc acetate", "Zn(C2H3O2)2", "Solid", name="Zinc Acetate", wiki="Zinc_acetate")
 L("CaOAc2", "Calcium acetate", "Ca(C2H3O2)2", "Solid", name="Calcium Acetate")
-L("CoSO4", "Cobalt sulfate", "CoSO4", "Solid", name="Cobalt(II) Sulfate")
+L("CoSO4", "Cobalt sulfate", "CoSO4", "Solid", name="Cobalt(II) Sulfate", wiki="Cobalt(II)_sulfate")
 L("HClO4", "Perchloric acid", "HClO4", "Liquid", name="Perchloric Acid")
 L("AlN", "Aluminum nitride", "AlN", "Solid", name="Aluminium Nitride")
 L("ButylButyrate", "Butyl butyrate", "C8H16O2", "Liquid", name="Butyl Butyrate", smiles="CCCCOC(=O)CCC")
@@ -1017,7 +1017,7 @@ for salt, prod, eq, back in [
             T=1200 if prod == "SrCO3" else 400, dh=100)
 LAB("Verditer", "2 CuSO4 + 2 SodaAsh + H2O -> Malachite + 2 Na2SO4 + CO2", MIX,
     "Blue vitriol and soda make an artificial malachite, the green and blue 'verditer' pigments of 17th-century painters.",
-    "Verditer", dh=-30)
+    "Basic_copper_carbonate", dh=-30)
 
 # nitrates break down on heating: oxide, brown fumes and oxygen
 for nit, ox, eq in [
@@ -1144,7 +1144,7 @@ LAB("Growing Alum", "K2SO4 + Al2(SO4)3 + 24 H2O -> 2 Alum", COOL,
 LAB("Growing Chrome Alum", "K2SO4 + Cr2SO43 + 24 H2O -> 2 ChromeAlum", COOL,
     "The chromium analogue of alum grows deep purple octahedra.", "Chrome_alum", T=10, dh=-100)
 LAB("Blood-Red Test", "FeCl3 + 3 KSCN -> FeSCN3 + 3 KCl", MIX,
-    "Thiocyanate turns any solution containing ferric iron blood red.", "Iron(III)_thiocyanate", dh=-20)
+    "Thiocyanate turns any solution containing ferric iron blood red.", "Thiocyanate", dh=-20)
 
 # displacement: the reactivity series in a test tube
 for eq, a, b in [
@@ -1375,7 +1375,7 @@ E6.reactions += [
       "Calcium fluoride grown by the Bridgman method, so free of flaws it bends ultraviolet light without scattering it.", wiki="Calcium_fluoride#Uses",
       T=1420, dh=0.1),
     R("Propane Dehydrogenation", "Propane -> Propylene + H2", CRACKER,
-      "Propane over platinum-tin (UOP Oleflex, 1990): propylene on purpose, from shale gas.", wiki="Propane_dehydrogenation", cat="Pt", T=600, dh=124),
+      "Propane over platinum-tin (UOP Oleflex, 1990): propylene on purpose, from shale gas.", wiki="Dehydrogenation", cat="Pt", T=600, dh=124),
     R("Zeolite Ethylbenzene", "Benzene + Ethylene -> Ethylbenzene", CRACKER,
       "Mobil-Badger (1980): ZSM-5 replaced corrosive aluminium chloride for the styrene feed.", wiki="Ethylbenzene#Production", cat="ZSM5", T=400, dh=-114),
     R("Zeolite Cumene", "Benzene + Propylene -> Cumene", CRACKER,

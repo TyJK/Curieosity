@@ -305,8 +305,15 @@ impl SubstancePatches {
             }
             if let Some(v) = &p.references {
                 // Authored links go first; keep any library links the patch didn't repeat.
+                // When the patch names a Wikipedia article, it replaces the library's: the
+                // scraped one is often the same page again by a stale page id, and now and
+                // then another compound's.
+                let names_article = v.iter().any(|(site, _)| site == "Wikipedia");
                 let mut refs = v.clone();
                 for r in &entry.references {
+                    if names_article && r.0 == "Wikipedia" {
+                        continue;
+                    }
                     if !refs.iter().any(|(_, url)| url == &r.1) {
                         refs.push(r.clone());
                     }
@@ -330,5 +337,59 @@ impl SubstancePatches {
             }
         }
         (patched, created)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn link(site: &str, url: &str) -> (String, String) {
+        (site.to_string(), url.to_string())
+    }
+
+    #[test]
+    fn an_authored_article_replaces_the_librarys() {
+        let mut lib = Substance::blank(7);
+        lib.references = vec![
+            link("Wikipedia", "https://en.wikipedia.org/?curid=1"),
+            link("PubChem", "https://pubchem.ncbi.nlm.nih.gov/compound/2"),
+        ];
+        let mut subs = Substances(HashMap::from([(7, lib)]));
+        let mut patches = SubstancePatches::default();
+        patches.0.insert(
+            7,
+            SubstancePatch {
+                references: Some(vec![link("Wikipedia", "https://en.wikipedia.org/wiki/Zinc_acetate")]),
+                ..Default::default()
+            },
+        );
+        patches.apply_to(&mut subs);
+        assert_eq!(
+            subs.0[&7].references,
+            vec![
+                link("Wikipedia", "https://en.wikipedia.org/wiki/Zinc_acetate"),
+                link("PubChem", "https://pubchem.ncbi.nlm.nih.gov/compound/2"),
+            ],
+            "one article, the authored one; the library's other links stay"
+        );
+    }
+
+    #[test]
+    fn a_patch_without_an_article_keeps_the_librarys() {
+        let mut lib = Substance::blank(8);
+        lib.references = vec![link("Wikipedia", "https://en.wikipedia.org/wiki/Benzyl_formate")];
+        let mut subs = Substances(HashMap::from([(8, lib)]));
+        let mut patches = SubstancePatches::default();
+        patches.0.insert(
+            8,
+            SubstancePatch {
+                references: Some(vec![link("PubChem", "https://pubchem.ncbi.nlm.nih.gov/compound/Benzyl%20formate")]),
+                ..Default::default()
+            },
+        );
+        patches.apply_to(&mut subs);
+        assert_eq!(subs.0[&8].references.len(), 2);
+        assert_eq!(subs.0[&8].references[0].0, "PubChem");
     }
 }

@@ -345,12 +345,14 @@ fn run_op(world: &mut World, st: &mut InputChecks, op: &Op) -> Flow {
             }
             Err(e) => missing(st, e),
         },
-        Op::Drag(a, b) => match (find(world, a), find(world, b)) {
-            (Ok(pa), Ok(pb)) => {
+        // the far end is only looked for once the near one is in view: looking for it can pan
+        // the bench, which would take the near end out of view again
+        Op::Drag(a, b) => match find(world, a).and_then(|pa| find(world, b).map(|pb| (pa, pb))) {
+            Ok((pa, pb)) => {
                 push_drag(st, pa, pb);
                 Flow::Next
             }
-            (Err(e), _) | (_, Err(e)) => missing(st, e),
+            Err(e) => missing(st, e),
         },
         Op::DragBy(a, d) => match find(world, a) {
             Ok(pa) => {
@@ -547,11 +549,18 @@ fn point_in(world: &mut World, e: Entity, fx: f32, fy: f32) -> Option<Vec2> {
     (p.x >= 0.0 && p.y >= 0.0 && p.x < size.x && p.y < size.y).then_some(p)
 }
 
-/// If a scrolling ancestor hides `centre` (physical px), scroll it there and say so.
+/// If a scrolling ancestor hides `centre` (physical px), scroll it there and say so. A card
+/// part off the bench's view is panned to the middle of it, as a player drags the bench.
 fn reveal(world: &mut World, e: Entity, centre: Vec2) -> bool {
     let mut a = e;
     while let Some(parent) = world.get::<ChildOf>(a).map(|c| c.parent()) {
         a = parent;
+        if world.get::<CanvasScrollingPane>(a).is_some() {
+            if !on_bench(world, a, centre) {
+                return false;
+            }
+            continue;
+        }
         let Some(node) = world.get::<Node>(a) else { continue };
         let (sx, sy) = (node.overflow.x == OverflowAxis::Scroll, node.overflow.y == OverflowAxis::Scroll);
         if !sx && !sy {
@@ -576,6 +585,40 @@ fn reveal(world: &mut World, e: Entity, centre: Vec2) -> bool {
         return false;
     }
     true
+}
+
+/// True if `centre` (physical px) is inside the bench's view; else pans the bench `pane` to
+/// bring it to the middle and says false (true if the pan can't go further).
+fn on_bench(world: &mut World, pane: Entity, centre: Vec2) -> bool {
+    let Some((view, k)) = world
+        .query_filtered::<(&ComputedNode, &UiGlobalTransform), With<ReactionCanvasRoot>>()
+        .iter(world)
+        .next()
+        .map(|(cn, tf)| (Rect::from_center_size(tf.translation, cn.size), cn.inverse_scale_factor()))
+    else {
+        return true;
+    };
+    // the bench's buttons (React, Empty, Remove, + Vessel) sit over its bottom edge: a part
+    // under them can't be tapped, so it isn't in view
+    let mut view = view;
+    let covered = world
+        .query_filtered::<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), With<BenchButton>>()
+        .iter(world)
+        .filter(|(cn, _, vis)| vis.get() && cn.size.y > 0.0)
+        .map(|(cn, tf, _)| tf.translation.y - cn.size.y / 2.0)
+        .fold(f32::INFINITY, f32::min);
+    if covered.is_finite() && covered > view.min.y {
+        view.max.y = view.max.y.min(covered);
+    }
+    if view.inflate(-12.0).contains(centre) {
+        return true;
+    }
+    let zoom = world.resource::<crate::systems::drag_drop::BenchZoom>().0;
+    let Some(mut node) = world.get_mut::<Node>(pane) else { return true };
+    let was = crate::systems::drag_drop::pane_offset(&node);
+    let to = was + (view.center() - centre) * k;
+    crate::systems::drag_drop::pan_bench(&mut node, view.size() * k, to, zoom);
+    (crate::systems::drag_drop::pane_offset(&node) - was).length() < 0.5
 }
 
 fn first<C: Component>(world: &mut World, pred: impl Fn(&C) -> bool) -> Option<Entity> {
@@ -938,6 +981,7 @@ fn fresh(world: &mut World) {
     *world.resource_mut::<crate::ui::inventory::ShelfSearch>() = Default::default();
     world.resource_mut::<crate::ui::toasts::JournalUi>().open = false;
     *world.resource_mut::<InvCategory>() = InvCategory::All;
+    *world.resource_mut::<crate::ui::inventory::ShelfOrder>() = Default::default();
     {
         let mut f = world.resource_mut::<CodexFilter>();
         f.category = InvCategory::All;
@@ -993,7 +1037,7 @@ fn new_game(world: &mut World) {
 }
 
 /// Put a vessel on the bench in slot `slot` (directly, not through the sidebar).
-fn place(world: &mut World, p: ProcessType, slot: usize) {
+fn place(world: &mut World, p: ProcessType) {
     world.resource_mut::<ProcessUnlocks>().0.insert(p.clone());
     let Some(pane) = world.query_filtered::<Entity, With<CanvasScrollingPane>>().iter(world).next() else { return };
     let fonts = world.resource::<UiFonts>().clone();
@@ -1004,17 +1048,22 @@ fn place(world: &mut World, p: ProcessType, slot: usize) {
         .next()
         .map(|c| c.size * c.inverse_scale_factor())
         .unwrap_or(Vec2::new(1000.0, 500.0));
-    // where a tap on the vessel list would put the `slot`th vessel on a fresh bench, zoomed out
-    // as the game zooms when it wouldn't fit beside the others
-    let zoom = world.resource::<crate::systems::drag_drop::BenchZoom>().0;
-    let z = crate::systems::reaction_check::zoom_to_fit(slot, view, zoom);
-    if (z - zoom).abs() > 0.001 {
-        world.resource_mut::<crate::systems::drag_drop::BenchZoom>().0 = z;
+    // where a tap on the vessel list would put it, and the pan that brings it into view, as
+    // the game does
+    let z = world.resource::<crate::systems::drag_drop::BenchZoom>().0;
+    let shown = world.get::<Node>(pane).map(|n| -crate::systems::drag_drop::pane_offset(n) / z.max(0.01));
+    let taken = crate::systems::reaction_check::card_rects(
+        world
+            .query_filtered::<(&Node, &ComputedNode), (With<VesselCard>, Without<crate::components::ui_markers::Stashed>)>()
+            .iter(world),
+    );
+    let pos = crate::systems::reaction_check::vessel_slot(&taken, shown.unwrap_or_default(), view / z, 24.0);
+    if let Some(mut node) = world.get_mut::<Node>(pane) {
+        crate::systems::reaction_check::show_card(&mut node, view, pos, z);
     }
     let mut queue = CommandQueue::default();
     {
         let mut commands = Commands::new(&mut queue, world);
-        let pos = crate::systems::reaction_check::vessel_slot(slot, Vec2::ZERO, view / z, 24.0);
         spawn_vessel_card(&mut commands, pane, &p, vessel_name(&p), pos, &fonts, &assets);
     }
     queue.apply(world);
@@ -1129,6 +1178,71 @@ fn catalysts(world: &mut World, p: ProcessType) -> Vec<String> {
 
 fn all_chips(world: &mut World) -> usize {
     world.query_filtered::<(), Or<(With<InVessel>, With<InCatalystZone>)>>().iter(world).count()
+}
+
+/// The + beside a substance in a vessel.
+fn more_of(p: ProcessType, id: u32, label: String) -> Target {
+    target(format!("one more {label} in the {}", vessel_name(&p)), move |w| {
+        let c = card(w, p.clone())?;
+        let chip = w.query::<(Entity, &Ingredient, &InVessel)>().iter(w).find(|(_, i, v)| i.id == id && v.0 == c)?.0;
+        let step = w
+            .query::<(Entity, &crate::ui::inventory::AmountStep)>()
+            .iter(w)
+            .find(|(_, s)| s.chip == chip && s.delta > 0)?
+            .0;
+        point_in(w, step, 0.5, 0.5)
+    })
+}
+
+/// The vessel holds `n` of a substance.
+fn amount_is(p: ProcessType, id: u32, n: u32, label: String) -> Verify {
+    verify(move |w| {
+        let c = card(w, p.clone()).ok_or("no vessel")?;
+        let have: u32 = w
+            .query::<(&Ingredient, &InVessel)>()
+            .iter(w)
+            .filter(|(i, v)| i.id == id && v.0 == c)
+            .map(|(i, _)| i.amount)
+            .sum();
+        if have == n {
+            Ok(())
+        } else {
+            Err(format!("the {} holds {have} {label}, not {n}", vessel_name(&p)))
+        }
+    })
+}
+
+/// Every entry of the shelf's category list is on screen, below the header.
+fn category_list_on_screen(w: &mut World) -> Result<(), String> {
+    let window = w.query_filtered::<&Window, With<PrimaryWindow>>().iter(w).next().ok_or("no window")?;
+    let k = window.scale_factor() * w.resource::<UiScale>().0;
+    let (pw, ph) = (window.physical_width() as f32, window.physical_height() as f32);
+    let top = crate::ui::theme::HEADER_H * k;
+    let mut tabs = 0;
+    let mut out = Vec::new();
+    for (tab, order, n, g) in w
+        .query::<(Option<&CategoryTab>, Option<&crate::ui::inventory::OrderTab>, &ComputedNode, &UiGlobalTransform)>()
+        .iter(w)
+    {
+        let name = match (tab, order) {
+            (Some(t), _) => t.0.label().to_string(),
+            (_, Some(o)) => format!("{:?}", o.0),
+            _ => continue,
+        };
+        tabs += 1;
+        let r = Rect::from_center_size(g.translation, n.size);
+        if r.width() < 1.0 || r.min.x < -1.0 || r.max.x > pw + 1.0 || r.min.y < top - 1.0 || r.max.y > ph + 1.0 {
+            out.push(format!("{name} at {:.0},{:.0}..{:.0},{:.0}", r.min.x, r.min.y, r.max.x, r.max.y));
+        }
+    }
+    if tabs == 0 {
+        return Err("no category list".into());
+    }
+    if out.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("off screen or under the header ({pw:.0}x{ph:.0}, header to {top:.0}): {}", out.join("; ")))
+    }
 }
 
 fn left_top(world: &mut World, e: Entity) -> Option<Vec2> {
@@ -1554,6 +1668,8 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         vec![
             Op::Click(marked::<crate::ui::inventory::ShelfCategoryButton>("the shelf's category button")),
             Op::Until(state("the list opened", |w| w.resource::<crate::ui::inventory::ShelfMenu>().0), 30),
+            Op::Until(verify(category_list_on_screen), 30),
+            Op::Shot("the shelf's category list open"),
             Op::Click(target("Elements in the category list", |w| {
                 let e = first::<CategoryTab>(w, |t| t.0 == InvCategory::Elements)?;
                 point_in(w, e, 0.5, 0.5)
@@ -1686,8 +1802,9 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         vec![
             setup(|w| {
                 new_game(w);
-                // the longest category name, and a search still being typed
-                *w.resource_mut::<crate::ui::inventory::InvCategory>() = crate::ui::inventory::InvCategory::New;
+                // the longest words on the category button, and a search still being typed
+                *w.resource_mut::<crate::ui::inventory::InvCategory>() = crate::ui::inventory::InvCategory::Compounds;
+                *w.resource_mut::<crate::ui::inventory::ShelfOrder>() = crate::ui::inventory::ShelfOrder::UsesLeft;
             }),
             Op::Wait(5),
             Op::Click(tile("Water")),
@@ -1752,7 +1869,7 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
             "Lab: drag and drop",
             name,
             vec![
-                setup(|w| place(w, Mix, 0)),
+                setup(|w| place(w, Mix)),
                 Op::Wait(5),
                 Op::Drag(tile("Oxygen"), card_part(Mix, part)),
                 Op::Until(has_chip(Mix, "Oxygen"), 30),
@@ -1764,7 +1881,7 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         "Lab: drag and drop",
         "Dropping a tile on a substance already inside adds it",
         vec![
-            setup(|w| place(w, Mix, 0)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             Op::Drag(tile("Oxygen"), card_part(Mix, Zone)),
             Op::Until(has_chip(Mix, "Oxygen"), 30),
@@ -1777,7 +1894,7 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         "Lab: drag and drop",
         "Dropping a tile on the empty bench does nothing",
         vec![
-            setup(|w| place(w, Mix, 0)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             Op::Drag(tile("Oxygen"), bench_spot()),
             Op::Wait(5),
@@ -1796,7 +1913,7 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         "Lab: drag and drop",
         "Dropping a tile back on the shelf does nothing",
         vec![
-            setup(|w| place(w, Mix, 0)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             Op::Drag(tile("Oxygen"), tile("Water")),
             Op::Wait(5),
@@ -1809,7 +1926,7 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         "Lab: drag and drop",
         "The Catalyst Bed's slot takes a catalyst and swaps it",
         vec![
-            setup(|w| place(w, Catalysis, 0)),
+            setup(|w| place(w, Catalysis)),
             Op::Wait(5),
             Op::Drag(tile("Oxygen"), card_part(Catalysis, CatalystSlot)),
             Op::Until(
@@ -1843,7 +1960,7 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         "A discovery in the middle of a drag doesn't break it",
         vec![
             setup(new_game),
-            setup(|w| place(w, Mix, 0)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             Op::Press(tile("Oxygen")),
             Op::MoveTo(bench_spot()),
@@ -1872,7 +1989,7 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         "Lab: drag and drop",
         "Nothing from a drag shows over the other views",
         vec![
-            setup(|w| place(w, Mix, 0)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             Op::Drag(tile("Oxygen"), bench_spot()),
             Op::Drag(tile("Water"), card_part(Mix, Art)),
@@ -1911,7 +2028,7 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         "Lab: click to place",
         "With a tile selected, clicking a vessel puts it in",
         vec![
-            setup(|w| place(w, Mix, 0)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             Op::Click(tile("Water")),
             Op::Until(selected_is(Some("Water")), 30),
@@ -1925,7 +2042,7 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         "Lab: click to place",
         "Clicking a vessel's buttons does not put the selection in",
         vec![
-            setup(|w| place(w, Mix, 0)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             Op::Click(tile("Water")),
             Op::Until(selected_is(Some("Water")), 30),
@@ -1942,7 +2059,7 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         "React runs a reaction and its products appear",
         vec![
             setup(new_game),
-            setup(|w| place(w, Heat, 0)),
+            setup(|w| place(w, Heat)),
             Op::Wait(5),
             Op::Drag(tile("Wood"), card_part(Heat, Art)),
             Op::Until(has_chip(Heat, "Wood"), 30),
@@ -1962,7 +2079,7 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         "Lab: reactions",
         "A mix that does not react says so",
         vec![
-            setup(|w| place(w, Mix, 0)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             Op::Drag(tile("Oxygen"), card_part(Mix, Art)),
             Op::Until(has_chip(Mix, "Oxygen"), 30),
@@ -1990,7 +2107,7 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         "Lab: reactions",
         "Clear empties a vessel",
         vec![
-            setup(|w| place(w, Mix, 0)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             Op::Drag(tile("Oxygen"), card_part(Mix, Zone)),
             Op::Drag(tile("Water"), card_part(Mix, Zone)),
@@ -2008,7 +2125,7 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
             "Lab: moving",
             name,
             vec![
-                setup(|w| place(w, Mix, 0)),
+                setup(|w| place(w, Mix)),
                 Op::Wait(5),
                 setup(|w| {
                     let c = card(w, Mix).unwrap();
@@ -2039,7 +2156,7 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         "Lab: moving",
         "Dragging the empty bench pans it",
         vec![
-            setup(|w| place(w, Mix, 0)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             Op::DragBy(bench_spot(), Vec2::new(-200.0, -100.0)),
             Op::Until(
@@ -2064,7 +2181,7 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         vec![
             setup(|w| w.resource_mut::<Settings>().ui_scale = 1.25),
             Op::Wait(5),
-            setup(|w| place(w, Mix, 0)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             Op::Drag(tile("Oxygen"), card_part(Mix, Art)),
             Op::Until(has_chip(Mix, "Oxygen"), 30),
@@ -2098,8 +2215,8 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         "Lab: links",
         "Dragging an output port onto an input port links two vessels",
         vec![
-            setup(|w| place(w, Mix, 0)),
-            setup(|w| place(w, Heat, 1)),
+            setup(|w| place(w, Mix)),
+            setup(|w| place(w, Heat)),
             Op::Wait(5),
             Op::Drag(card_part(Mix, OutPort), card_part(Heat, InPort)),
             Op::Until(
@@ -2122,8 +2239,8 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         "Products travel along a link",
         vec![
             setup(new_game),
-            setup(|w| place(w, Heat, 0)),
-            setup(|w| place(w, Mix, 1)),
+            setup(|w| place(w, Heat)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             Op::Drag(card_part(Heat, OutPort), card_part(Mix, InPort)),
             Op::Until(
@@ -2142,8 +2259,8 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         "Lab: links",
         "Removing a vessel removes its links",
         vec![
-            setup(|w| place(w, Mix, 0)),
-            setup(|w| place(w, Heat, 1)),
+            setup(|w| place(w, Mix)),
+            setup(|w| place(w, Heat)),
             Op::Wait(5),
             Op::Drag(card_part(Mix, OutPort), card_part(Heat, InPort)),
             Op::Until(
@@ -3147,7 +3264,7 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         "Lab: drag and drop",
         "Dragging a substance out of a vessel takes it out",
         vec![
-            setup(|w| place(w, Mix, 0)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             Op::Drag(tile("Oxygen"), card_part(Mix, Zone)),
             Op::Until(has_chip(Mix, "Oxygen"), 30),
@@ -3160,8 +3277,8 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         "Lab: drag and drop",
         "Dragging a substance onto another vessel moves it",
         vec![
-            setup(|w| place(w, Mix, 0)),
-            setup(|w| place(w, Heat, 1)),
+            setup(|w| place(w, Mix)),
+            setup(|w| place(w, Heat)),
             Op::Wait(5),
             Op::Drag(tile("Oxygen"), card_part(Mix, Zone)),
             Op::Until(has_chip(Mix, "Oxygen"), 30),
@@ -3176,7 +3293,7 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         "Lab: drag and drop",
         "Dropping a substance back in its own vessel keeps it",
         vec![
-            setup(|w| place(w, Mix, 0)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             Op::Drag(tile("Oxygen"), card_part(Mix, Zone)),
             Op::Until(has_chip(Mix, "Oxygen"), 30),
@@ -3190,7 +3307,7 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         "Products pop into the vessel",
         vec![
             setup(new_game),
-            setup(|w| place(w, Heat, 0)),
+            setup(|w| place(w, Heat)),
             Op::Wait(5),
             Op::Drag(tile("Wood"), card_part(Heat, Art)),
             Op::Until(has_chip(Heat, "Wood"), 30),
@@ -3343,7 +3460,7 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
         "Help",
         "Hovering a vessel's catalyst slot explains it",
         vec![
-            setup(|w| place(w, Catalysis, 0)),
+            setup(|w| place(w, Catalysis)),
             Op::Wait(5),
             Op::MoveTo(card_part(Catalysis, CatalystSlot)),
             Op::Until(tooltip_says("Catalyst slot"), 120),
@@ -3476,6 +3593,7 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
     v.extend(era_checks(world));
     v.extend(chain_checks(world));
     v.extend(polish::transient_checks(world));
+    v.extend(polish::weighing_checks(world));
     v.extend(pages::pages_checks());
     v.extend(polish::battery_checks());
     v
@@ -3524,7 +3642,14 @@ fn load(world: &World, r: &Reaction, except: Option<u32>) -> Vec<Op> {
         let id = sp.substance_id;
         let label = sub_name(world, id);
         ops.push(Op::Drag(tile_id(id, label.clone()), card_part(p.clone(), CardPart::Art)));
-        ops.push(Op::Until(has_ids(p.clone(), vec![id], label), 40));
+        ops.push(Op::Until(has_ids(p.clone(), vec![id], label.clone()), 40));
+        // a vessel that weighs takes the equation's amounts: one more at a time, by its +
+        if p.weighs() {
+            for _ in 1..sp.moles.max(1) {
+                ops.push(Op::Click(more_of(p.clone(), id, label.clone())));
+            }
+            ops.push(Op::Until(amount_is(p.clone(), id, sp.moles.max(1), label), 40));
+        }
     }
     if let Some(c) = r.required_catalyst() {
         let label = sub_name(world, c);
@@ -3604,7 +3729,7 @@ fn tier_checks(world: &mut World) -> Vec<Check> {
         let mut ops = stage_everything();
         ops.push(setup({
             let p = p.clone();
-            move |w| place(w, p.clone(), 0)
+            move |w| place(w, p.clone())
         }));
         ops.push(Op::Wait(5));
         let mut tried = r.clone();
@@ -3638,7 +3763,7 @@ fn tier_checks(world: &mut World) -> Vec<Check> {
         let mut ops = stage_everything();
         ops.push(setup({
             let p = p.clone();
-            move |w| place(w, p.clone(), 0)
+            move |w| place(w, p.clone())
         }));
         ops.push(Op::Wait(5));
         let mut tried = r.clone();
@@ -3726,11 +3851,13 @@ fn chain_checks(world: &mut World) -> Vec<Check> {
     let transient = db.transient.clone();
     // r -> the reactions that can take r's passed-on product, in another vessel (and no
     // transient it doesn't bring itself: the shelf can't supply one)
+    // not through a vessel that weighs: what a link carries in is one batch's products, and
+    // there the amounts have to be the recipe's
     let next = |r: &Reaction| -> Vec<&Reaction> {
         let fp = first_product(r, &transient);
         authored
             .iter()
-            .filter(|s| s.process != r.process && s.id != r.id)
+            .filter(|s| s.process != r.process && s.id != r.id && !s.process.weighs())
             .filter(|s| s.reactants.iter().filter(|x| x.substance_id == fp).count() == 1)
             .filter(|s| s.required_catalyst() != Some(fp))
             .filter(|s| s.reactants.iter().all(|x| x.substance_id == fp || !transient.contains(&x.substance_id)))
@@ -3738,8 +3865,10 @@ fn chain_checks(world: &mut World) -> Vec<Check> {
             .collect()
     };
     let mut chains: Vec<Vec<Reaction>> = Vec::new();
-    let mut starts: Vec<&Reaction> =
-        authored.iter().filter(|r| r.reactants.iter().all(|x| !transient.contains(&x.substance_id))).collect();
+    let mut starts: Vec<&Reaction> = authored
+        .iter()
+        .filter(|r| !r.process.weighs() && r.reactants.iter().all(|x| !transient.contains(&x.substance_id)))
+        .collect();
     starts.sort_by_key(|r| std::cmp::Reverse((r.epoch, r.id)));
     for len in [4usize, 3, 2] {
         let want = match len {

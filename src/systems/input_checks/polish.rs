@@ -22,7 +22,7 @@ use crate::ui::hint::{
     base_materials, choose, decoy_count, plan_kit, targets, HintButton, HintChange, HintKitToggle, HintLine, HintMore,
     HintPick, HintShowTree, HintState, Target as Goal,
 };
-use crate::ui::inventory::{ShelfSearch, ShelfSearchBox, ShelfSearchClear, ShelfTitle};
+use crate::ui::inventory::{ShelfOrder, ShelfSearch, ShelfSearchBox, ShelfSearchClear, ShelfTitle};
 use crate::ui::settings::SettingsRoot;
 use crate::ui::shell::JournalButton;
 use crate::ui::theme::Skin;
@@ -317,7 +317,7 @@ fn touch_checks() -> Vec<Check> {
     v.push(check(
         "Touch",
         "Holding a shelf tile lifts it, and dropped on a vessel it goes in",
-        vec![setup(new_game), setup(|w| place(w, Heat, 0)), Op::Wait(5)]
+        vec![setup(new_game), setup(|w| place(w, Heat)), Op::Wait(5)]
             .into_iter()
             .chain(finger_slide(tile("Wood"), Slide::To(card_part(Heat, Art)), LIFT_HOLD + 0.15))
             .chain([Op::Until(has_chip(Heat, "Wood"), 30)])
@@ -326,7 +326,7 @@ fn touch_checks() -> Vec<Check> {
     v.push(check(
         "Touch",
         "Tapping a tile and then a vessel puts it in",
-        vec![setup(new_game), setup(|w| place(w, Heat, 0)), Op::Wait(5)]
+        vec![setup(new_game), setup(|w| place(w, Heat)), Op::Wait(5)]
             .into_iter()
             .chain(finger_tap(tile("Wood")))
             .chain([Op::Until(
@@ -419,7 +419,7 @@ pub(super) fn polish_checks() -> Vec<Check> {
         "A reaction sounds like its vessel (a fire crackles), then its discovery chimes",
         vec![
             setup(new_game),
-            setup(|w| place(w, Heat, 0)),
+            setup(|w| place(w, Heat)),
             Op::Wait(5),
             Op::Drag(tile("Wood"), card_part(Heat, Art)),
             Op::Until(has_chip(Heat, "Wood"), 30),
@@ -433,7 +433,7 @@ pub(super) fn polish_checks() -> Vec<Check> {
         "Sound",
         "A mix that doesn't react falls flat",
         vec![
-            setup(|w| place(w, Mix, 0)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             Op::Drag(tile("Oxygen"), card_part(Mix, Art)),
             Op::Until(has_chip(Mix, "Oxygen"), 30),
@@ -985,6 +985,48 @@ fn play_ahead(w: &mut World, n: usize) {
     f.primed = true;
 }
 
+/// Whether a check's step changed how many recipes are left to discover.
+#[derive(Resource)]
+struct UsesChanged(bool);
+
+/// How many recipes still to discover take each substance.
+fn uses_left(w: &World) -> std::collections::HashMap<u32, u32> {
+    crate::ui::inventory::uses_counts(w.resource::<RecipeDatabase>(), Some(w.resource::<PlayerProgress>()))
+}
+
+/// The shelf is in order of how many recipes take each thing (all of them, or those still to
+/// discover), pinned things first, and not every count is the same.
+fn shelf_ordered_by_uses(w: &mut World, left: bool) -> Result<(), String> {
+    let uses =
+        if left { uses_left(w) } else { crate::ui::inventory::uses_counts(w.resource::<RecipeDatabase>(), None) };
+    let ids: Vec<u32> = w
+        .query_filtered::<&crate::ui::virtual_list::VirtualList, With<crate::ui::inventory::InventoryContent>>()
+        .iter(w)
+        .next()
+        .map(|l| l.ids().to_vec())
+        .ok_or("no shelf")?;
+    if ids.len() < 3 {
+        return Err(format!("the shelf holds {}", ids.len()));
+    }
+    let pinned = &w.resource::<PlayerProgress>().pinned;
+    let count = |id: u32| uses.get(&id).copied().unwrap_or(0);
+    let key = |id: u32| (!pinned.contains(&id), std::cmp::Reverse(count(id)));
+    if let Some(p) = ids.windows(2).find(|p| key(p[0]) > key(p[1])) {
+        return Err(format!(
+            "{} ({}) comes before {} ({})",
+            sub_name(w, p[0]),
+            count(p[0]),
+            sub_name(w, p[1]),
+            count(p[1])
+        ));
+    }
+    let counts: std::collections::HashSet<u32> = ids.iter().map(|&id| count(id)).collect();
+    if counts.len() < 2 {
+        return Err("every count on the shelf is the same, so the order shows nothing".into());
+    }
+    Ok(())
+}
+
 /// A target whose kit takes more than one step, at the current progress.
 fn multi_step_target(w: &mut World) -> Option<Goal> {
     let db = w.resource::<RecipeDatabase>();
@@ -1474,8 +1516,8 @@ fn play_checks() -> Vec<Check> {
         vec![
             setup(new_game),
             setup(|w| {
-                place(w, Mix, 0);
-                place(w, Heat, 1);
+                place(w, Mix);
+                place(w, Heat);
             }),
             Op::Wait(5),
             Op::Click(card_part(Heat, Title)),
@@ -1531,7 +1573,7 @@ fn play_checks() -> Vec<Check> {
         "A tap on a substance in a vessel selects it; a double-tap takes it out, and puts nothing in",
         vec![
             setup(new_game),
-            setup(|w| place(w, Heat, 0)),
+            setup(|w| place(w, Heat)),
             Op::Wait(5),
             Op::Drag(tile("Wood"), card_part(Heat, Zone)),
             Op::Until(has_chip(Heat, "Wood"), 30),
@@ -1556,7 +1598,7 @@ fn play_checks() -> Vec<Check> {
         "A vessel's contents are drawn over it and take taps, whatever happened to the card",
         vec![
             setup(new_game),
-            setup(|w| place(w, Heat, 0)),
+            setup(|w| place(w, Heat)),
             Op::Wait(5),
             Op::Drag(tile("Wood"), card_part(Heat, Zone)),
             Op::Until(has_chip(Heat, "Wood"), 30),
@@ -1630,7 +1672,7 @@ fn play_checks() -> Vec<Check> {
                 w.resource_mut::<Settings>().ui_scale = 1.6;
             }),
             Op::Wait(10),
-            setup(|w| place(w, Mix, 0)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             Op::Drag(tile("Water"), card_part(Mix, Zone)),
             Op::Drag(tile("Wood"), card_part(Mix, Zone)),
@@ -1928,8 +1970,8 @@ fn menu_and_bench_checks() -> Vec<Check> {
         "Lab: bench",
         "A tap selects a vessel (it wears an outline); a tap on the empty bench lets go",
         vec![
-            setup(|w| place(w, Heat, 0)),
-            setup(|w| place(w, Mix, 1)),
+            setup(|w| place(w, Heat)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             Op::Click(card_part(Mix, Title)),
             Op::Until(selected_vessel_is(Some(Mix)), 30),
@@ -1952,8 +1994,8 @@ fn menu_and_bench_checks() -> Vec<Check> {
         "React with nothing selected reacts every vessel, upstream first: Fire makes Charcoal, which reaches the Mortar",
         vec![
             setup(new_game),
-            setup(|w| place(w, Heat, 0)),
-            setup(|w| place(w, Mix, 1)),
+            setup(|w| place(w, Heat)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             setup(|w| link(w, Heat, Mix)),
             Op::Drag(tile("Wood"), card_part(Heat, Art)),
@@ -1983,8 +2025,8 @@ fn menu_and_bench_checks() -> Vec<Check> {
         "Empty and Remove act on the selected vessel alone",
         vec![
             setup(new_game),
-            setup(|w| place(w, Heat, 0)),
-            setup(|w| place(w, Mix, 1)),
+            setup(|w| place(w, Heat)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             setup(|w| link(w, Heat, Mix)),
             Op::Drag(tile("Wood"), card_part(Heat, Art)),
@@ -2007,8 +2049,8 @@ fn menu_and_bench_checks() -> Vec<Check> {
         "With nothing selected, Empty and Remove ask first; Cancel keeps everything, yes does it to every vessel",
         vec![
             setup(new_game),
-            setup(|w| place(w, Heat, 0)),
-            setup(|w| place(w, Mix, 1)),
+            setup(|w| place(w, Heat)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             setup(|w| link(w, Heat, Mix)),
             Op::Drag(tile("Wood"), card_part(Heat, Art)),
@@ -2045,8 +2087,8 @@ fn menu_and_bench_checks() -> Vec<Check> {
         "Lab: links",
         "One tap on a link lights it and says how to cut it; a double-tap cuts it",
         vec![
-            setup(|w| place(w, Heat, 0)),
-            setup(|w| place(w, Mix, 1)),
+            setup(|w| place(w, Heat)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             setup(|w| link(w, Heat, Mix)),
             Op::Wait(3),
@@ -2066,11 +2108,8 @@ fn menu_and_bench_checks() -> Vec<Check> {
         "Zooming out shrinks the bench and folds the cards; zooming back restores them",
         vec![
             setup(new_game),
-            setup(|w| place(w, Heat, 0)),
-            setup(|w| place(w, Mix, 1)),
-            // from full size, whatever placing the second card did (on a narrow bench it zooms
-            // out so the two sit side by side)
-            setup(|w| w.resource_mut::<crate::systems::drag_drop::BenchZoom>().0 = 1.0),
+            setup(|w| place(w, Heat)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             Op::Drag(tile("Water"), card_part(Mix, Zone)),
             Op::Until(has_chip(Mix, "Water"), 30),
@@ -2114,7 +2153,7 @@ fn menu_and_bench_checks() -> Vec<Check> {
         "Lab: moving",
         "Dragging the bench back returns it exactly to the start, background and all",
         vec![
-            setup(|w| place(w, Mix, 0)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             Op::DragBy(bench_spot(), Vec2::new(-300.0, -150.0)),
             Op::Until(bench_at(Vec2::new(-300.0, -150.0)), 30),
@@ -2191,7 +2230,7 @@ fn menu_and_bench_checks() -> Vec<Check> {
             Op::Wait(3),
             setup(|w| discover(w, &["Quicklime"])),
             Op::Wait(3),
-            setup(|w| *w.resource_mut::<InvCategory>() = InvCategory::New),
+            setup(|w| *w.resource_mut::<ShelfOrder>() = ShelfOrder::Newest),
             Op::Until(
                 verify(|w| {
                     let want = sub_id(w, "Quicklime").ok_or("no Quicklime")?;
@@ -2208,8 +2247,121 @@ fn menu_and_bench_checks() -> Vec<Check> {
                 }),
                 30,
             ),
-            setup(|w| *w.resource_mut::<InvCategory>() = InvCategory::All),
+            setup(|w| *w.resource_mut::<ShelfOrder>() = ShelfOrder::Periodic),
         ],
+    ));
+    let open_list = || {
+        vec![
+            Op::Click(marked::<crate::ui::inventory::ShelfCategoryButton>("the shelf's category button")),
+            Op::Until(state("the list opened", |w| w.resource::<crate::ui::inventory::ShelfMenu>().0), 30),
+        ]
+    };
+    let order_row = |o: ShelfOrder, name: &'static str| {
+        target(name, move |w| {
+            let e = first::<crate::ui::inventory::OrderTab>(w, |t| t.0 == o)?;
+            point_in(w, e, 0.5, 0.5)
+        })
+    };
+    // the category button's two lines, both shown (not given way for room)
+    let button_says = |shows: &'static str, order: &'static str| {
+        verify(move |w| {
+            let text = |w: &mut World, e: Entity| w.get::<Text>(e).map(|t| t.0.clone()).unwrap_or_default();
+            let shown = |w: &mut World, e: Entity| {
+                let mut up = Some(e);
+                while let Some(x) = up {
+                    if w.get::<Node>(x).is_some_and(|n| n.display == Display::None) {
+                        return false;
+                    }
+                    up = w.get::<ChildOf>(x).map(|c| c.parent());
+                }
+                true
+            };
+            let a = first::<crate::ui::inventory::ShelfCategoryLabel>(w, |_| true).ok_or("no category words")?;
+            let b = first::<crate::ui::inventory::ShelfOrderLabel>(w, |_| true).ok_or("no order words")?;
+            let got = (text(w, a), if shown(w, b) { text(w, b) } else { String::new() });
+            if !shown(w, a) {
+                return Err("the category button's words gave way".into());
+            }
+            if got == (shows.to_string(), order.to_string()) {
+                Ok(())
+            } else {
+                Err(format!("the category button says {got:?}, not ({shows:?}, {order:?})"))
+            }
+        })
+    };
+    let mut ops = vec![
+        setup(new_game),
+        Op::Wait(3),
+        setup(|w| discover(w, &["Quicklime", "Copper", "Sulfur", "Charcoal", "Tin", "Lead"])),
+        Op::Wait(3),
+    ];
+    ops.extend(open_list());
+    ops.extend([
+        // an order says what it does on hover
+        Op::MoveTo(order_row(ShelfOrder::UsesLeft, "Most uses left in the list")),
+        Op::Until(tooltip_says("Most uses left"), 60),
+        Op::Shot("the shelf's list: order beside show, with an order's hover"),
+        Op::Click(order_row(ShelfOrder::MostUses, "Most uses in the list")),
+        Op::Until(verify(|w| shelf_ordered_by_uses(w, false)), 30),
+        Op::Until(button_says("All", "Most uses"), 30),
+    ]);
+    ops.extend(open_list());
+    ops.extend([
+        Op::Click(order_row(ShelfOrder::UsesLeft, "Most uses left in the list")),
+        Op::Until(verify(|w| shelf_ordered_by_uses(w, true)), 30),
+        // a discovery finishes recipes off, so what is left to make (and the order) changes
+        setup(|w| {
+            let before = uses_left(w);
+            discover(w, &["Bronze", "Pewter", "Copper(II) Oxide", "Sulfur Dioxide"]);
+            let after = uses_left(w);
+            w.insert_resource(UsesChanged(before != after));
+        }),
+        Op::Expect(state("the discoveries changed what is left to make", |w| w.resource::<UsesChanged>().0)),
+        Op::Until(verify(|w| shelf_ordered_by_uses(w, true)), 30),
+    ]);
+    // a filter keeps the order: the metals, by uses left
+    ops.extend(open_list());
+    ops.extend([
+        Op::Click(target("Metals in the category list", |w| {
+            let e = first::<CategoryTab>(w, |t| t.0 == InvCategory::Metals)?;
+            point_in(w, e, 0.5, 0.5)
+        })),
+        Op::Until(button_says("Metals", "Uses left"), 30),
+        Op::Until(
+            verify(|w| {
+                shelf_ordered_by_uses(w, true)?;
+                let metal: std::collections::HashSet<u32> = {
+                    let gd = w.resource::<GameData>();
+                    let subs = w.resource::<Assets<Substances>>().get(&gd.substances).ok_or("no substances")?;
+                    subs.0
+                        .values()
+                        .filter(|s| s.properties.contains(&crate::data::common::Property::IsMetal))
+                        .map(|s| s.id)
+                        .collect()
+                };
+                let ids = w
+                    .query_filtered::<&crate::ui::virtual_list::VirtualList, With<crate::ui::inventory::InventoryContent>>()
+                    .iter(w)
+                    .next()
+                    .map(|l| l.ids().to_vec())
+                    .unwrap_or_default();
+                match ids.iter().find(|id| !metal.contains(id)) {
+                    Some(id) => Err(format!("{} is on the Metals shelf", sub_name(w, *id))),
+                    None => Ok(()),
+                }
+            }),
+            30,
+        ),
+        Op::Shot("the metals by most uses left"),
+        setup(|w| {
+            *w.resource_mut::<ShelfOrder>() = ShelfOrder::Periodic;
+            *w.resource_mut::<InvCategory>() = InvCategory::All;
+        }),
+    ]);
+    v.push(check(
+        "Lab: shelf",
+        "Most uses orders the shelf by every recipe a thing goes into, Most uses left by those still to discover, and a filter keeps the order",
+        ops,
     ));
 
     // --- the Library button ---
@@ -2378,8 +2530,8 @@ fn tap_and_link_checks() -> Vec<Check> {
         "Lab: links",
         "Tapping an output port and then another vessel links them",
         vec![
-            setup(|w| place(w, Mix, 0)),
-            setup(|w| place(w, Heat, 1)),
+            setup(|w| place(w, Mix)),
+            setup(|w| place(w, Heat)),
             Op::Wait(5),
             Op::Click(card_part(Mix, OutPort)),
             Op::Until(picked(true), 30),
@@ -2393,8 +2545,8 @@ fn tap_and_link_checks() -> Vec<Check> {
         "Lab: links",
         "A link dragged onto the middle of a vessel links them",
         vec![
-            setup(|w| place(w, Mix, 0)),
-            setup(|w| place(w, Heat, 1)),
+            setup(|w| place(w, Mix)),
+            setup(|w| place(w, Heat)),
             Op::Wait(5),
             Op::Drag(card_part(Mix, OutPort), card_part(Heat, Zone)),
             Op::Until(linked(Mix, Heat), 30),
@@ -2411,7 +2563,7 @@ fn tap_and_link_checks() -> Vec<Check> {
                 // as a phone's keyboard would cover it (the review has none to ask)
                 w.resource_mut::<crate::platform::KeyboardInset>().0 = 250.0;
             }),
-            setup(|w| place(w, Mix, 0)),
+            setup(|w| place(w, Mix)),
             Op::Wait(5),
             Op::Click(card_part(Mix, Title)),
             Op::Click(marked::<ShelfSearchBox>("the shelf's search box")),
@@ -2496,8 +2648,8 @@ fn tap_and_link_checks() -> Vec<Check> {
         "Lab: links",
         "A picked port is let go by a tap on the bench, by tapping it again, or by Esc",
         vec![
-            setup(|w| place(w, Mix, 0)),
-            setup(|w| place(w, Heat, 1)),
+            setup(|w| place(w, Mix)),
+            setup(|w| place(w, Heat)),
             Op::Wait(5),
             Op::Click(card_part(Mix, OutPort)),
             Op::Until(picked(true), 30),
@@ -2521,8 +2673,8 @@ fn tap_and_link_checks() -> Vec<Check> {
         "Lab: links",
         "Picking a port again shows its notice once, not a stack of copies",
         vec![
-            setup(|w| place(w, Mix, 0)),
-            setup(|w| place(w, Heat, 1)),
+            setup(|w| place(w, Mix)),
+            setup(|w| place(w, Heat)),
             Op::Wait(5),
             Op::Click(card_part(Mix, OutPort)),
             Op::Until(picked(true), 30),
@@ -2553,8 +2705,8 @@ fn tap_and_link_checks() -> Vec<Check> {
     let zoom = |z: f32| setup(move |w| w.resource_mut::<BenchZoom>().0 = z);
     let size = |s: f32| setup(move |w| w.resource_mut::<crate::ui::settings::Settings>().ui_scale = s);
     let mut ops = vec![
-        setup(|w| place(w, Mix, 0)),
-        setup(|w| place(w, Heat, 1)),
+        setup(|w| place(w, Mix)),
+        setup(|w| place(w, Heat)),
         Op::Wait(5),
         Op::Click(card_part(Mix, OutPort)),
         Op::Click(card_part(Heat, Art)),
@@ -2584,7 +2736,7 @@ fn tap_and_link_checks() -> Vec<Check> {
         w.get::<UiGlobalTransform>(c).map(|g| g.translation)
     };
     let mut ops = vec![
-        setup(|w| place(w, Mix, 0)),
+        setup(|w| place(w, Mix)),
         Op::Wait(5),
         setup(move |w| {
             if let Some(p) = at_screen(w) {
@@ -2644,7 +2796,7 @@ pub fn battery_checks() -> Vec<Check> {
     let mut v = vec![check(
         "Battery",
         "A still lab settles: nothing on screen changes, so the game stops drawing every frame",
-        vec![no_toasts(), setup(|w| place(w, ProcessType::Mix, 0)), Op::Wait(60), settles()],
+        vec![no_toasts(), setup(|w| place(w, ProcessType::Mix)), Op::Wait(60), settles()],
     )];
     type Open = fn(&mut World);
     let views: [(&str, Open); 12] = [
@@ -2990,7 +3142,7 @@ pub(super) fn teaching_checks() -> Vec<Check> {
                 s.next_step = true;
                 s.hints = false;
             }),
-            setup(|w| place(w, ProcessType::Mix, 0)),
+            setup(|w| place(w, ProcessType::Mix)),
             Op::Wait(5),
             Op::Expect(verify(|w| {
                 let shown = first::<crate::ui::hint::HintRoot>(w, |_| true)
@@ -3030,7 +3182,7 @@ pub(super) fn teaching_checks() -> Vec<Check> {
         vec![
             setup(new_game),
             setup(discover_everything),
-            setup(|w| place(w, ProcessType::Mix, 0)),
+            setup(|w| place(w, ProcessType::Mix)),
             Op::Wait(5),
             setup(|w| {
                 let first = w
@@ -3054,7 +3206,7 @@ pub(super) fn teaching_checks() -> Vec<Check> {
         vec![
             setup(new_game),
             setup(discover_everything),
-            setup(|w| place(w, ProcessType::Mix, 0)),
+            setup(|w| place(w, ProcessType::Mix)),
             Op::Wait(5),
             setup(|w| {
                 // two acids in play that no Mortar recipe takes together
@@ -3170,7 +3322,7 @@ fn balanced_try(two: u32, one: u32) -> Vec<Op> {
         setup(new_game),
         setup(discover_everything),
         setup(|w| w.resource_mut::<Settings>().balanced_amounts = true),
-        setup(|w| place(w, ProcessType::Mix, 0)),
+        setup(|w| place(w, ProcessType::Mix)),
         Op::Wait(5),
         setup(move |w| {
             if let (Some((a, b)), Some(c)) = (two_to_one(w), card(w, ProcessType::Mix)) {
@@ -3191,7 +3343,7 @@ fn balanced_checks() -> Vec<Check> {
         vec![
             setup(new_game),
             setup(|w| w.resource_mut::<Settings>().balanced_amounts = true),
-            setup(|w| place(w, ProcessType::Mix, 0)),
+            setup(|w| place(w, ProcessType::Mix)),
             Op::Wait(5),
             Op::Drag(tile("Water"), card_part(ProcessType::Mix, CardPart::Art)),
             Op::Wait(5),
@@ -3244,5 +3396,202 @@ fn balanced_checks() -> Vec<Check> {
         60,
     ));
     v.push(check("Balanced amounts", "A wrong ratio is a dud: half the yield, and the excess handed back", dud));
+    v
+}
+
+// ---------------------------------------------------------------------------------------
+// The vessels that weigh, and amounts
+// ---------------------------------------------------------------------------------------
+/// The steppers beside the substances in a vessel are shown (or not).
+fn steppers_shown(p: ProcessType, on: bool) -> Verify {
+    verify(move |w| {
+        let c = card(w, p.clone()).ok_or("no vessel")?;
+        let chips: Vec<Entity> =
+            w.query::<(Entity, &InVessel)>().iter(w).filter(|(_, v)| v.0 == c).map(|(e, _)| e).collect();
+        if chips.is_empty() {
+            return Err("nothing in the vessel".into());
+        }
+        let mut wrong = 0;
+        for chip in chips {
+            let shown = w
+                .get::<Children>(chip)
+                .into_iter()
+                .flat_map(|k| k.iter())
+                .filter(|k| w.get::<crate::ui::inventory::AmountStepper>(*k).is_some())
+                .any(|k| w.get::<Node>(k).is_some_and(|n| n.display != Display::None));
+            if shown != on {
+                wrong += 1;
+            }
+        }
+        if wrong == 0 {
+            Ok(())
+        } else {
+            Err(format!(
+                "{wrong} substance(s) in the {} {} steppers",
+                vessel_name(&p),
+                if on { "lack" } else { "show" }
+            ))
+        }
+    })
+}
+
+pub(super) fn weighing_checks(world: &mut World) -> Vec<Check> {
+    use ProcessType::{ArcMelter, Mix};
+    let mut v = Vec::new();
+    let id = |n: &str| sub_id(world, n).unwrap_or(0);
+    let (co, cr, fe, ni) = (id("Cobalt"), id("Chromium"), id("Iron"), id("Nickel"));
+    let metals = ["Aluminum", "Cobalt", "Chromium", "Iron", "Nickel"];
+    let put_in = |ops: &mut Vec<Op>| {
+        for m in metals {
+            ops.push(Op::Drag(tile(m), card_part(ArcMelter, CardPart::Art)));
+            ops.push(Op::Until(has_chip(ArcMelter, m), 40));
+        }
+    };
+    let more = |id: u32, n: &str| more_of(ArcMelter, id, n.to_string());
+    let mut ops = vec![
+        setup(new_game),
+        Op::Wait(3),
+        setup(|w| {
+            discover(w, &["Aluminum", "Cobalt", "Chromium", "Iron", "Nickel"]);
+            place(w, ArcMelter);
+        }),
+        Op::Wait(5),
+    ];
+    // one of each: the hard, body-centred alloy
+    put_in(&mut ops);
+    ops.extend([
+        Op::Until(steppers_shown(ArcMelter, true), 30),
+        Op::Shot("the Arc Melter: every metal with its steppers"),
+        Op::Click(card_part(ArcMelter, CardPart::React)),
+        Op::Until(has_chip(ArcMelter, "AlCoCrFeNi"), WAIT),
+        Op::Click(card_part(ArcMelter, CardPart::Clear)),
+        Op::Until(chip_count(ArcMelter, 0), 30),
+    ]);
+    // two of each but aluminium: the same five metals make the duplex alloy
+    put_in(&mut ops);
+    for (i, n) in [(co, "Cobalt"), (cr, "Chromium"), (fe, "Iron"), (ni, "Nickel")] {
+        ops.push(Op::Click(more(i, n)));
+        ops.push(Op::Until(amount_is(ArcMelter, i, 2, n.to_string()), 30));
+    }
+    ops.extend([
+        Op::Click(card_part(ArcMelter, CardPart::React)),
+        Op::Until(has_chip(ArcMelter, "Al0.5CoCrFeNi"), WAIT),
+        Op::Click(card_part(ArcMelter, CardPart::Clear)),
+        Op::Until(chip_count(ArcMelter, 0), 30),
+    ]);
+    // a ratio no recipe has: nothing reacts, and the vessel says what is off
+    put_in(&mut ops);
+    ops.extend([
+        Op::Click(more(co, "Cobalt")),
+        Op::Until(amount_is(ArcMelter, co, 2, "Cobalt".into()), 30),
+        // and the minus takes it back off again, then puts it back
+        Op::Click(target("one less Cobalt in the Arc Melter", move |w| {
+            let c = card(w, ArcMelter)?;
+            let chip =
+                w.query::<(Entity, &Ingredient, &InVessel)>().iter(w).find(|(_, i, v)| i.id == co && v.0 == c)?.0;
+            let step = w
+                .query::<(Entity, &crate::ui::inventory::AmountStep)>()
+                .iter(w)
+                .find(|(_, s)| s.chip == chip && s.delta < 0)?
+                .0;
+            point_in(w, step, 0.5, 0.5)
+        })),
+        Op::Until(amount_is(ArcMelter, co, 1, "Cobalt".into()), 30),
+        Op::Click(more(co, "Cobalt")),
+        Op::Until(amount_is(ArcMelter, co, 2, "Cobalt".into()), 30),
+        Op::Click(card_part(ArcMelter, CardPart::React)),
+        Op::Until(status_says(ArcMelter, "Not a ratio the Arc Melter knows. Nearest:"), WAIT),
+        Op::Shot("a ratio the Arc Melter doesn't know"),
+        Op::Expect(chip_count(ArcMelter, 5)),
+    ]);
+    v.push(check(
+        "Lab: weighing",
+        "In the Arc Melter the ratio decides: one of each metal and two of four make two alloys, and a third ratio says what's off",
+        ops,
+    ));
+    // the newer vessels that weigh: each set of ingredients makes its products at each ratio
+    for (vessel, area, name, recipes) in [
+        (
+            ProcessType::TubeFurnace,
+            "Lab: weighing",
+            "In the Tube Furnace the same four oxides make Bi-2212 at one ratio and Bi-2223 at another",
+            ["Maeda's Bi-2212", "Bi-2223"].as_slice(),
+        ),
+        (
+            ProcessType::Glovebox,
+            "Lab: weighing",
+            "In the Glovebox caesium and lead bromides make three crystals at three ratios",
+            ["Caesium Lead Bromide", "Cs4PbBr6", "CsPb2Br5"].as_slice(),
+        ),
+    ] {
+        let Some(db) = world.get_resource::<RecipeDatabase>() else { continue };
+        let found: Vec<Reaction> =
+            recipes.iter().filter_map(|n| db.authored.iter().find(|r| r.name == *n).cloned()).collect();
+        if found.len() != recipes.len() {
+            continue;
+        }
+        let mut ops = stage_everything();
+        ops.push(setup({
+            let p = vessel.clone();
+            move |w| place(w, p.clone())
+        }));
+        ops.push(Op::Wait(5));
+        for r in &found {
+            ops.extend(load(world, r, None));
+            ops.push(Op::Click(card_part(vessel.clone(), CardPart::React)));
+            let products: Vec<u32> = r.products.iter().map(|s| s.substance_id).collect();
+            let what = names(world, &products);
+            ops.push(Op::Until(has_ids(vessel.clone(), products, what), WAIT));
+            ops.push(Op::Expect(reacted(vessel.clone(), r.name.clone())));
+            ops.push(Op::Click(card_part(vessel.clone(), CardPart::Clear)));
+            ops.push(Op::Until(chip_count(vessel.clone(), 0), 30));
+        }
+        v.push(check(area, name, ops));
+    }
+    // one more caesium bromide than CsPbBr3 takes: the Glovebox names the nearest crystal
+    if let Some(r) = world
+        .get_resource::<RecipeDatabase>()
+        .and_then(|db| db.authored.iter().find(|r| r.name == "Caesium Lead Bromide").cloned())
+    {
+        let glove = ProcessType::Glovebox;
+        let csbr = sub_id(world, "Caesium Bromide").unwrap_or(0);
+        let mut ops = stage_everything();
+        ops.push(setup(move |w| place(w, ProcessType::Glovebox)));
+        ops.push(Op::Wait(5));
+        ops.extend(load(world, &r, None));
+        ops.extend([
+            Op::Click(more_of(glove.clone(), csbr, "Caesium Bromide".into())),
+            Op::Until(amount_is(glove.clone(), csbr, 2, "Caesium Bromide".into()), 30),
+            Op::Click(card_part(glove.clone(), CardPart::React)),
+            Op::Until(status_says(glove.clone(), "Not a ratio the Glovebox knows. Nearest:"), WAIT),
+            Op::Shot("a ratio the Glovebox doesn't know"),
+        ]);
+        v.push(check(
+            "Lab: weighing",
+            "Two caesium bromide to one lead bromide is no crystal: the Glovebox says what's off",
+            ops,
+        ));
+    }
+    // the steppers come out where amounts count: in every vessel with Balanced amounts on
+    v.push(check(
+        "Lab: weighing",
+        "Steppers show in a vessel that weighs, and in any vessel with Balanced amounts on",
+        vec![
+            setup(|w| place(w, Mix)),
+            Op::Wait(5),
+            Op::Drag(tile("Oxygen"), card_part(Mix, CardPart::Art)),
+            Op::Until(has_chip(Mix, "Oxygen"), 40),
+            Op::Until(steppers_shown(Mix, false), 30),
+            setup(|w| w.resource_mut::<Settings>().balanced_amounts = true),
+            Op::Until(steppers_shown(Mix, true), 30),
+            // a second Oxygen joins the first, and the + makes it three
+            Op::Drag(tile("Oxygen"), card_part(Mix, CardPart::Art)),
+            Op::Until(amount_is(Mix, id("Oxygen"), 2, "Oxygen".into()), 40),
+            Op::Click(more_of(Mix, id("Oxygen"), "Oxygen".into())),
+            Op::Until(amount_is(Mix, id("Oxygen"), 3, "Oxygen".into()), 30),
+            setup(|w| w.resource_mut::<Settings>().balanced_amounts = false),
+            Op::Until(steppers_shown(Mix, false), 30),
+        ],
+    ));
     v
 }

@@ -79,7 +79,7 @@ S("1302-81-4", "Al2S3", "Aluminium sulfide", "Al2S3", "Solid", 5022827,
   "A grey solid that reeks of rotten eggs in damp air as it hydrolyses to hydrogen sulfide.", lib=3262)
 S("13530-50-2", "AlH2PO43", "Aluminium dihydrogen phosphate", "Al(H2PO4)3", "Solid", 57302917,
   "A binder for refractories and heat-resistant coatings.", lib=3462)
-S("1740-19-8", "DehydroabieticAcid", "Dehydroabietic acid", "C20H28O2", "Solid", 80050237,
+S("1740-19-8", "DehydroabieticAcid", "Dehydroabietic acid", "C20H28O2", "Solid", "Dehydroabietic_acid",
   "Disproportionated rosin's main acid, used in emulsifiers for synthetic rubber.", lib=4126)
 S("26658-19-5", "Span65", "Sorbitan tristearate", "C60H114O8", "Solid", 12249227,
   "Span 65, which keeps chocolate from blooming.", lib=4902)
@@ -192,7 +192,7 @@ E5.reactions += [
     R("Allyl Hexanoate", "Hexanoic + AllylAlcohol -> AllylCaproate + H2O", CAT,
       "Hexanoic acid esterified with allyl alcohol.", wiki=25398621, cat="H2SO4", T=100),
     R("Disproportionated Rosin", "Rosin -> DehydroabieticAcid + H2", CAT,
-      "Rosin heated over palladium: some rings lose hydrogen, others gain it.", wiki=80050237,
+      "Rosin heated over palladium: some rings lose hydrogen, others gain it.", wiki="Dehydroabietic_acid",
       cat="Pd", T=250),
     R("Span 65", "Sorbitol + 3 StearicAcid -> Span65 + 4 H2O", HEAT,
       "Sorbitan esterified with three stearic acids.", wiki=12249227, T=230),

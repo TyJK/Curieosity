@@ -71,27 +71,16 @@ pub const VESSEL_W: f32 = 216.0;
 /// A full-size card's height, near enough, for laying cards out in rows.
 const VESSEL_ROW_H: f32 = 370.0;
 
-/// Where the `count`th new vessel goes, in the pane's units: across the top of what the
-/// bench shows (`shown` is its top-left, `view` its size, both in pane units), as many as
-/// fit side by side, and on a bench tall enough for two rows (a phone held upright) on to a
-/// second row. Once the slots are used up the next round sits a little lower.
-/// The bench zoom at which the vessel in slot `count` can sit beside the others: the zoom it
-/// is at when two cards fit across (or this is the first card), else the nearest step out at
-/// which two do. On a phone held upright at a big interface size one card fills the bench,
-/// and a second would land on top of it.
-pub fn zoom_to_fit(count: usize, bench_px: Vec2, zoom: f32) -> f32 {
-    let need = 24.0 + 2.0 * (VESSEL_W + 28.0);
-    if count == 0 || bench_px.x / zoom.max(0.01) >= need {
-        return zoom;
-    }
-    let zooms = crate::systems::drag_drop::ZOOMS;
-    zooms.iter().copied().find(|z| *z < zoom && bench_px.x / z >= need).unwrap_or(zooms[zooms.len() - 1])
-}
-
 /// How much of the bench's top-right corner the zoom control takes, with room around it.
 const ZOOM_PILL_W: f32 = 150.0;
 
-pub fn vessel_slot(count: usize, shown: Vec2, view: Vec2, margin: f32) -> Vec2 {
+/// Where a new vessel goes, in the pane's units: the first place no card on the bench
+/// (`taken`, their rects in pane units) covers. It reads across the top of what the bench
+/// shows (`shown` is its top-left, `view` its size, both in pane units), on a bench tall
+/// enough for two rows on to a second row, then on past the right edge, where `show_card`
+/// pans to it. Cards never land on top of each other, cards the player moved included, and
+/// the zoom stays where the player put it.
+pub fn vessel_slot(taken: &[Rect], shown: Vec2, view: Vec2, margin: f32) -> Vec2 {
     let step = VESSEL_W + 28.0;
     let cols = (((view.x - 24.0) / step).floor() as usize).clamp(1, 4);
     // a row reaching under the zoom control (top right) starts below it, so no card's name
@@ -99,16 +88,44 @@ pub fn vessel_slot(count: usize, shown: Vec2, view: Vec2, margin: f32) -> Vec2 {
     let under = 24.0 + cols as f32 * step - 28.0 > view.x - ZOOM_PILL_W;
     let margin = if under && margin >= 24.0 && view.y >= VESSEL_ROW_H + 64.0 { margin.max(64.0) } else { margin };
     let rows = if view.y - margin >= 2.0 * VESSEL_ROW_H { 2 } else { 1 };
-    let (col, down) = if rows == 2 {
-        let per = cols * 2;
-        let slot = count % per;
-        (slot % cols, (slot / cols) as f32 * VESSEL_ROW_H + (count / per) as f32 * 16.0)
-    } else {
-        // one row: a second round staggers below the first, then each round a little lower
-        let slot = count % (cols * 2);
-        (slot % cols, (slot / cols) as f32 * 30.0 + (count / (cols * 2)) as f32 * 16.0)
+    // as tall as the cards already there (a short bench's are compact), else a full card
+    let tall = taken.iter().map(|r| r.height()).fold(0.0_f32, f32::max);
+    let h = if tall > 1.0 { tall } else { VESSEL_ROW_H - 20.0 };
+    let at = |col: usize, row: usize| shown + Vec2::new(24.0 + col as f32 * step, margin + row as f32 * VESSEL_ROW_H);
+    let free = |p: Vec2| {
+        let r = Rect::from_corners(p, p + Vec2::new(VESSEL_W, h));
+        taken.iter().all(|t| t.inflate(6.0).intersect(r).is_empty())
     };
-    shown + Vec2::new(24.0 + col as f32 * step, margin + down)
+    // what the bench shows, row by row, then on to the right a column at a time
+    let shown_slots = (0..rows).flat_map(|row| (0..cols).map(move |col| (col, row)));
+    let beyond = (cols..cols + 64).flat_map(|col| (0..rows).map(move |row| (col, row)));
+    shown_slots.chain(beyond).map(|(c, r)| at(c, r)).find(|p| free(*p)).unwrap_or_else(|| at(cols + 64, 0))
+}
+
+/// The cards on the bench as rects in the pane's units, from their place and size (a card
+/// not laid out yet counts as a full one).
+pub fn card_rects<'a>(cards: impl Iterator<Item = (&'a Node, &'a ComputedNode)>) -> Vec<Rect> {
+    let px = |v: Val| if let Val::Px(p) = v { p } else { 0.0 };
+    cards
+        .map(|(n, cn)| {
+            let size = cn.size * cn.inverse_scale_factor();
+            let size = if size.x > 1.0 { size } else { Vec2::new(VESSEL_W, VESSEL_ROW_H - 20.0) };
+            let at = Vec2::new(px(n.left), px(n.top));
+            Rect::from_corners(at, at + size)
+        })
+        .collect()
+}
+
+/// Pans the bench as little as it takes for the card at `at` (pane units) to be in view
+/// across, its left edge first if it is wider than the bench.
+pub fn show_card(pane: &mut Node, bench_px: Vec2, at: Vec2, zoom: f32) {
+    let z = zoom.max(0.01);
+    let off = crate::systems::drag_drop::pane_offset(pane);
+    let (left, right) = (at.x * z, (at.x + VESSEL_W + 12.0) * z);
+    let x = off.x.min(bench_px.x - right).max(-left);
+    if (x - off.x).abs() > 0.5 {
+        crate::systems::drag_drop::pan_bench(pane, bench_px, Vec2::new(x, off.y), z);
+    }
 }
 const VESSEL_BG: Color = Color::srgb(0.035, 0.047, 0.110);
 
@@ -154,7 +171,10 @@ pub fn accent_glow(p: &ProcessType) -> Color {
         ProcessType::Pressurize => Color::srgb(1.0, 0.35, 0.30),
         ProcessType::Electrolysis => Color::srgb(1.0, 0.95, 0.55),
         ProcessType::BlastFurnace => Color::srgb(1.0, 0.50, 0.12),
-        ProcessType::ArcFurnace => Color::srgb(0.70, 0.85, 1.0),
+        ProcessType::ArcFurnace | ProcessType::ArcMelter => Color::srgb(0.70, 0.85, 1.0),
+        ProcessType::Solvothermal => Color::srgb(1.0, 0.35, 0.30),
+        ProcessType::TubeFurnace => Color::srgb(1.0, 0.55, 0.20),
+        ProcessType::Glovebox => Color::srgb(0.70, 0.85, 1.0),
         ProcessType::AirLiquefier => Color::srgb(0.70, 0.95, 1.0),
         ProcessType::Cryostat => Color::srgb(0.80, 0.97, 1.0),
         ProcessType::NuclearReactor => Color::srgb(0.35, 0.80, 1.0),
@@ -288,43 +308,39 @@ fn dim(c: Color, f: f32) -> Color {
 #[allow(clippy::too_many_arguments)]
 pub fn place_vessel_system(
     mut asks: MessageReader<PlaceVessel>,
-    vessels_q: Query<(), (With<VesselCard>, Without<crate::components::ui_markers::Stashed>)>,
+    vessels_q: Query<
+        (&Node, &ComputedNode),
+        (With<VesselCard>, Without<crate::components::ui_markers::Stashed>, Without<CanvasScrollingPane>),
+    >,
     unlocks: Res<crate::ui::process_toolbar::ProcessUnlocks>,
     mut commands: Commands,
-    scrolling_panes: Query<(Entity, &Node), With<CanvasScrollingPane>>,
+    mut scrolling_panes: Query<(Entity, &mut Node), With<CanvasScrollingPane>>,
     fonts: Option<Res<UiFonts>>,
     asset_server: Res<AssetServer>,
     mut active: ResMut<crate::systems::drag_drop::ActiveVessel>,
     dock: Res<crate::ui::inventory::Dock>,
-    mut zoom: ResMut<crate::systems::drag_drop::BenchZoom>,
+    zoom: Res<crate::systems::drag_drop::BenchZoom>,
     bench: Query<&ComputedNode, With<crate::components::ui_markers::ReactionCanvasRoot>>,
 ) {
-    let Ok((pane, pane_node)) = scrolling_panes.single() else { return };
+    let Ok((pane, mut pane_node)) = scrolling_panes.single_mut() else { return };
     // a compact card starts higher, so the whole of it fits a short bench
     let margin = if dock.bench < COMPACT_BENCH { 10.0 } else { 24.0 };
     let Some(fonts) = fonts.as_ref() else { return };
-    let mut count = vessels_q.iter().count();
+    let mut taken = card_rects(vessels_q.iter());
     for ask in asks.read() {
         if !unlocks.0.contains(&ask.0) {
             continue;
         }
         // what the bench shows, in the pane's own units (it may be zoomed)
         let px = crate::systems::drag_drop::bench_view(&bench);
-        let old = zoom.0.max(0.01);
-        let mut shown = -crate::systems::drag_drop::pane_offset(pane_node) / old;
-        let z = zoom_to_fit(count, px, old);
-        if (z - old).abs() > 0.001 {
-            // zoomed out so it fits beside the others: the bench keeps its middle where it was
-            // (bench_zoom_system), so that is where the new view starts
-            zoom.0 = z;
-            let middle = px / 2.0;
-            shown = (shown + middle / old - middle / z).max(Vec2::ZERO);
-        }
-        let view = px / z;
-        let at = vessel_slot(count, shown, view, margin);
+        let z = zoom.0.max(0.01);
+        let shown = -crate::systems::drag_drop::pane_offset(&pane_node) / z;
+        let at = vessel_slot(&taken, shown, px / z, margin);
+        show_card(&mut pane_node, px, at, z);
         let card = spawn_vessel_card(&mut commands, pane, &ask.0, vessel_name(&ask.0), at, fonts, &asset_server);
         active.0 = Some(card); // what goes in next goes into the vessel just placed
-        count += 1;
+                               // a second one asked for in the same frame goes beside it
+        taken.push(Rect::from_corners(at, at + Vec2::new(VESSEL_W, VESSEL_ROW_H - 20.0)));
     }
 }
 
@@ -706,7 +722,15 @@ pub fn reaction_check_system(
 
         let name_of = |id: u32| substances_db.0.get(&id).map(|s| s.name.clone()).unwrap_or_else(|| format!("#{}", id));
 
-        let found = recipe_db.lookup(process, reactant_ids.clone());
+        // how much of each is in: a vessel that weighs matches on the ratio
+        let mut placed: HashMap<u32, u32> = HashMap::new();
+        for (_, ing, iv) in vessel_ingredients.iter() {
+            if iv.0 == vessel_entity {
+                *placed.entry(ing.id).or_default() += ing.amount.max(1);
+            }
+        }
+        let amounts: std::collections::BTreeMap<u32, u32> = placed.iter().map(|(k, v)| (*k, *v)).collect();
+        let found = recipe_db.lookup_amounts(process, &amounts);
         let Lookup::Runs(reaction) = found else {
             // --- fizzle: say why if we can (and hints are on) ---
             let hint = if !hints {
@@ -729,6 +753,7 @@ pub fn reaction_check_system(
                             crate::data::common::article(other)
                         ))
                     }
+                    Lookup::WrongRatio(near) => Some(wrong_ratio(process, near, &amounts, &name_of)),
                     // what the chemistry, or the recipes, can tell
                     _ => crate::systems::lessons::why_not(&recipe_db, process, &reactant_ids, substances_db),
                 }
@@ -770,17 +795,13 @@ pub fn reaction_check_system(
 
         // With balanced amounts on, the amounts are weighed against the equation: short of
         // one equation's worth doesn't react; n times over makes n times the products; any
-        // other ratio is a dud, making half and handing the excess back.
+        // other ratio is a dud, making half and handing the excess back. A vessel that weighs
+        // always does, and only ran because the ratio is right: n times its equation.
         let mut times = 1;
         let mut leftover: Vec<(u32, u32)> = Vec::new();
         let mut note: Option<String> = None;
-        if balanced {
-            let mut placed: HashMap<u32, u32> = HashMap::new();
-            for (_, ing, iv) in vessel_ingredients.iter() {
-                if iv.0 == vessel_entity {
-                    *placed.entry(ing.id).or_default() += ing.amount.max(1);
-                }
-            }
+        let weighed = balanced || reaction.process.weighs();
+        if weighed {
             let (n, exact, short) = weigh(reaction, &placed);
             if n == 0 {
                 let (id, m) = short.unwrap_or((reactant_ids[0], 1));
@@ -814,10 +835,15 @@ pub fn reaction_check_system(
                     .filter(|(_, left)| *left > 0)
                     .collect();
                 let left: Vec<String> = leftover.iter().map(|(id, k)| format!("{k} {}", name_of(*id))).collect();
-                note = Some(format!(
-                    "Unbalanced: half the yield, and {} left over. Match the equation's amounts for all of it.",
-                    left.join(" and ")
-                ));
+                note = Some(if reaction.process.weighs() {
+                    // the ratio was right (or it wouldn't run), short of a whole batch more
+                    format!("{} left over: the equation takes them in whole batches.", left.join(" and "))
+                } else {
+                    format!(
+                        "Unbalanced: half the yield, and {} left over. Match the equation's amounts for all of it.",
+                        left.join(" and ")
+                    )
+                });
             }
         }
 
@@ -851,7 +877,7 @@ pub fn reaction_check_system(
                 set_status(&mut eq_q, vessel_entity, &format!("{equation}\n{n}"), theme::GOLD);
                 toasts.push(ToastKind::Hint, n.clone());
             }
-            None if balanced => {
+            None if weighed => {
                 let times_note = if times > 1 { format!(", {times} times over") } else { String::new() };
                 set_status(
                     &mut eq_q,
@@ -875,7 +901,8 @@ pub fn reaction_check_system(
                     formula: sub.formula.clone(),
                     state: sub.state,
                     properties: sub.properties.clone(),
-                    amount: if note.is_some() { full.div_ceil(2) } else { full },
+                    // a dud makes half; a vessel that weighs only ran at the right ratio
+                    amount: if note.is_some() && !reaction.process.weighs() { full.div_ceil(2) } else { full },
                 });
             }
         }
@@ -965,22 +992,27 @@ pub fn decay_system(
     }
 }
 
-/// With balanced amounts on, a substance put into a vessel that already holds it adds to
-/// that chip's count ("2 HCl") instead of sitting beside it.
+/// Where amounts count (Balanced amounts on, or a vessel that weighs), a substance put into
+/// a vessel that already holds it adds to that chip's count ("2 HCl") instead of sitting
+/// beside it.
 pub fn merge_chips_system(
     mut commands: Commands,
     settings: Option<Res<Settings>>,
     mut chips: Query<(Entity, Ref<InVessel>, &mut Ingredient, Option<&Children>)>,
     children_q: Query<&Children>,
     mut texts: Query<&mut Text, With<crate::ui::inventory::ChipFormulaText>>,
+    vessels: Query<&ProcessVessel>,
 ) {
-    if !settings.as_ref().is_some_and(|s| s.balanced_amounts) || !chips.iter().any(|c| c.1.is_added()) {
+    let balanced = settings.as_ref().is_some_and(|s| s.balanced_amounts);
+    let counts = |v: Entity| balanced || vessels.get(v).is_ok_and(|p| p.process.weighs());
+    if !chips.iter().any(|c| c.1.is_added() && counts(c.1 .0)) {
         return;
     }
     // the new chips, and for each (vessel, substance) the chip that was there first
     let mut new: Vec<(Entity, Entity, u32, u32)> = Vec::new();
     let mut keep: Vec<(Entity, u32, Entity)> = Vec::new();
-    let mut seen: Vec<_> = chips.iter().map(|(e, v, i, _)| (e, v.0, i.id, i.amount, v.is_added())).collect();
+    let mut seen: Vec<_> =
+        chips.iter().filter(|c| counts(c.1 .0)).map(|(e, v, i, _)| (e, v.0, i.id, i.amount, v.is_added())).collect();
     seen.sort_by_key(|c| (c.4, c.0.index().index()));
     for (e, vessel, id, amount, added) in seen {
         if let Some(k) = keep.iter().find(|k| k.0 == vessel && k.1 == id) {
@@ -994,8 +1026,8 @@ pub fn merge_chips_system(
     for (e, into, _, amount) in new {
         commands.entity(e).try_despawn();
         let Ok((_, _, mut ing, kids)) = chips.get_mut(into) else { continue };
-        ing.amount += amount;
-        let label = format!("{} {}", ing.amount, crate::components::format_formula(&ing.formula));
+        ing.amount = (ing.amount + amount).min(crate::ui::inventory::MAX_AMOUNT);
+        let label = crate::ui::inventory::chip_formula_label(&ing);
         let mut todo: Vec<Entity> = kids.map(|k| k.iter().collect()).unwrap_or_default();
         while let Some(c) = todo.pop() {
             if let Ok(mut t) = texts.get_mut(c) {
@@ -1006,6 +1038,32 @@ pub fn merge_chips_system(
             }
         }
     }
+}
+
+/// What a vessel that weighs says when it knows these ingredients but not this ratio: the
+/// nearest recipe it knows for them, and what to add or take out to reach it (at the
+/// multiple of it closest to what is in).
+pub fn wrong_ratio(
+    vessel: &ProcessType,
+    near: &Reaction,
+    have: &std::collections::BTreeMap<u32, u32>,
+    name_of: &dyn Fn(u32) -> String,
+) -> String {
+    let want = crate::resources::recipe_database::equation_amounts(near);
+    let (total_want, total_have) = (want.values().sum::<u32>().max(1), have.values().sum::<u32>());
+    let n = ((total_have as f32 / total_want as f32).round() as u32).max(1);
+    let mut more = Vec::new();
+    let mut less = Vec::new();
+    for (id, w) in &want {
+        let (w, h) = (w * n, have.get(id).copied().unwrap_or(0));
+        if w > h {
+            more.push(format!("{} more {}", w - h, name_of(*id)));
+        } else if h > w {
+            less.push(format!("{} less {}", h - w, name_of(*id)));
+        }
+    }
+    let change: Vec<String> = more.into_iter().chain(less).collect();
+    format!("Not a ratio the {} knows. Nearest: {}, with {}.", vessel_name(vessel), near.name, change.join(", "))
 }
 
 /// With balanced amounts on: how many times over the equation the vessel holds (n), and
@@ -1171,5 +1229,32 @@ mod tests {
         for s in VESSEL_SPECS {
             assert_eq!(process_color(&s.process), family_color(s.category), "{} wears another colour", s.name);
         }
+    }
+
+    /// A new vessel never lands on a card already on the bench: not on a bench too narrow for
+    /// two side by side (a phone held upright at a big interface size), not on a short one
+    /// once a row is full, and not where the player moved a card.
+    #[test]
+    fn a_new_vessel_lands_clear_of_every_card() {
+        use super::{vessel_slot, VESSEL_ROW_H, VESSEL_W};
+        use bevy::math::{Rect, Vec2};
+        let card = |p: Vec2| Rect::from_corners(p, p + Vec2::new(VESSEL_W, VESSEL_ROW_H - 20.0));
+        let clear = |taken: &[Rect], p: Vec2| taken.iter().all(|t| t.intersect(card(p)).is_empty());
+        for view in [Vec2::new(412.0, 520.0), Vec2::new(1280.0, 330.0), Vec2::new(1280.0, 900.0)] {
+            let mut taken = Vec::new();
+            for i in 0..9 {
+                let p = vessel_slot(&taken, Vec2::ZERO, view, 24.0);
+                assert!(clear(&taken, p), "vessel {i} on a {view} bench lands on another at {p}");
+                taken.push(card(p));
+            }
+        }
+        // the first card was moved down and right: the next goes where it used to be
+        let wide = Vec2::new(1280.0, 900.0);
+        let moved = vec![card(Vec2::new(300.0, 200.0))];
+        assert_eq!(vessel_slot(&moved, Vec2::ZERO, wide, 24.0), vessel_slot(&[], Vec2::ZERO, wide, 24.0));
+        // a narrow bench lines them up past its right edge, a card's width apart
+        let one = vec![card(vessel_slot(&[], Vec2::ZERO, Vec2::new(412.0, 520.0), 24.0))];
+        let p = vessel_slot(&one, Vec2::ZERO, Vec2::new(412.0, 520.0), 24.0);
+        assert_eq!(p.x, 24.0 + VESSEL_W + 28.0);
     }
 }

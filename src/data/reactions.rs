@@ -98,7 +98,16 @@ impl Reaction {
         ids.sort_unstable();
         ids.dedup();
         let ids: Vec<String> = ids.iter().map(u32::to_string).collect();
-        format!("{:?}:{}", self.process, ids.join("+"))
+        let key = format!("{:?}:{}", self.process, ids.join("+"));
+        // a vessel that weighs can make two things of one set: the ratio tells them apart
+        // (only those vessels' keys carry it, so every older key stays as it was)
+        if self.process.weighs() {
+            let ratio = crate::resources::recipe_database::RecipeKey::of(self).ratio;
+            let ratio: Vec<String> = ratio.iter().map(u32::to_string).collect();
+            format!("{key}@{}", ratio.join(":"))
+        } else {
+            key
+        }
     }
 
     /// The catalyst this reaction needs in the Catalyst Bed's slot, if any.

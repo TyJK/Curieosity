@@ -3612,5 +3612,7 @@ import authored_pages  # noqa: E402,F401
 import authored_canon  # noqa: E402,F401
 # Recipes whose descriptions tell of two operations, split into the two (after every route is written).
 import authored_steps  # noqa: E402,F401
+# Advanced materials: alloys and high-entropy alloys, and frameworks, in the vessels that weigh.
+import authored_advanced  # noqa: E402,F401
 # Locked previews of later stages (medicines without a route yet); always last, after every route.
 import authored_placeholders  # noqa: E402,F401
