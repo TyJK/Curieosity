@@ -110,7 +110,7 @@ FAMILY("PatchouliOil", "Patchouli oil", "mixture", "Liquid", "Patchouli",
 
 # --- the reactions -------------------------------------------------------------------------------
 E5.reactions += [
-    R("Sodium Benzaldehyde-2-sulfonate", "ClBenzaldehyde2 + Na2SO3 -> BSA2Na + NaCl", HEAT,
+    R("Sodium Benzaldehyde-2-sulfonate", "ClBenzaldehyde2 + Na2SO3 -> BSA2Na + NaCl", PRESS,
       "Sulfite displaces the chlorine under pressure with a copper catalyst.", wiki=P["BSA2Na"], T=170),
     R("N-Ethylaniline", "Aniline + Acetaldehyde + H2 -> NEthylaniline + H2O", CAT,
       "Aniline reductively aminated with acetaldehyde: the imine hydrogenated as it forms.", wiki=P["NEthylaniline"], cat="Ni", T=80),

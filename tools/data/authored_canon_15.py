@@ -34,7 +34,7 @@ S("5657-17-0", "EDDA", "Ethylenediaminediacetic acid", "C6H12N2O4", "Solid", 561
 # --- the reactions -------------------------------------------------------------------------
 E4.reactions += [
     R("Piperylene from the C5 Cut", "Hexane -> Piperylene + Methane + H2", HEAT,
-      "Light naphtha cracked hot with steam; piperylene is distilled from the five-carbon cut "
+      "Light naphtha cracked hot with steam; piperylene comes from the five-carbon part "
       "that comes off with the ethylene.", wiki="Piperylene", T=850),
     R("Butanediol Fermentation", "Sucrose + O2 -> 2 BDO23 + 4 CO2 + H2O", FERM,
       "Klebsiella ferments molasses sugar with the air held back: the scarcer the oxygen, the "

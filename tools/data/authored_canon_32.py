@@ -238,7 +238,7 @@ E5.reactions += [
     R("DDQ", "3 DCHQ + 6 Cl2 + 2 HNO3 -> 3 DDQ + 6 HCl + 2 NO + 4 H2O", FLASK,
       "Dicyanohydroquinone chlorinated, then oxidised by nitric acid to the quinone.", wiki=P["DDQ"], T=30),
     R("Clary Sage Extraction", "ClarySage + Hexane -> Sclareol", MIX,
-      "The distillation residue of clary sage extracted with hexane.", wiki=P["Sclareol"], exact=False),
+      "Clary sage extracted with hexane: sclareol stays in the plant when its oil is steamed out, so it is taken from what is left.", wiki=P["Sclareol"], exact=False),
     R("Sclareolide", "2 Sclareol + 5 O2 -> 2 Sclareolide + 2 Acetone + 2 CO2 + 4 H2O", FLASK,
       "Sclareol's side chain oxidatively degraded (permanganate or ozone in industry) to the lactone.",
       wiki=P["Sclareolide"], T=30),

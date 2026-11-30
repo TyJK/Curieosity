@@ -950,7 +950,7 @@ for ox, acid, salt, eq in [
     ("Limestone", "AcOH", "CaOAc2", "Limestone + 2 AcOH -> CaOAc2 + CO2 + H2O"),
 ]:
     LAB(f"{_nm(salt)} from {_nm(ox)}", eq, MIX,
-        f"{_nm(ox)} dissolves in {_nm(acid).lower()}; evaporated, the solution leaves {_nm(salt).lower()}.",
+        f"{_nm(ox)} dissolves in {_nm(acid).lower()}, giving {_nm(salt).lower()}.",
         SUBSTANCES[salt].wiki or SUBSTANCES[salt].name.replace(" ", "_"), dh=-80)
 LAB("Hot Chrome Sulfate", "Cr2O3 + 3 H2SO4 -> Cr2SO43 + 3 H2O", HEAT,
     "Chromium oxide only yields to hot concentrated sulfuric acid.", "Chromium(III)_sulfate", T=200, dh=-150)

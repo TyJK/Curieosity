@@ -635,6 +635,9 @@ pub const NOT_USED: &str = "Nothing in the game uses it yet.";
 /// That line on a page.
 #[derive(Component)]
 pub struct CodexUnused;
+/// "N more you have not discovered yet" under a page's recipes.
+#[derive(Component)]
+pub struct CodexUndiscovered;
 
 const CLASS_NOTE: &str = "A family of closely related compounds, made and used as one. \
 The formula and structure shown are a typical member's.";
@@ -1653,16 +1656,20 @@ pub fn update_codex_detail_system(
                 }
                 let hidden = list.len() - known.len();
                 if hidden > 0 {
-                    p.spawn(theme::label(
-                        fonts,
-                        format!(
-                            "{} more you have not discovered yet{}",
-                            hidden,
-                            if known.is_empty() { "" } else { "." }
+                    // in the gold the discovery card counts recipes in
+                    p.spawn((
+                        CodexUndiscovered,
+                        theme::label(
+                            fonts,
+                            format!(
+                                "{} more you have not discovered yet{}",
+                                hidden,
+                                if known.is_empty() { "" } else { "." }
+                            ),
+                            theme::SM,
+                            Weight::Regular,
+                            theme::GOLD,
                         ),
-                        theme::SM,
-                        Weight::Regular,
-                        theme::TEXT_3,
                     ));
                 }
             }

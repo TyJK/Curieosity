@@ -299,7 +299,7 @@ E5.reactions += [
       "Benzene pyrolysed for biphenyl; the terphenyls are what comes over next.", wiki=P["oTerphenyl"], T=750),
     R("DTHFP", "2 Furan + Acetone + 4 H2 -> DTHFP + H2O", CAT,
       "Two furans condensed onto acetone, then both rings hydrogenated.", wiki=P["DTHFP"], cat="Ni", T=120),
-    R("3-Diethylaminophenol", "Resorcinol + Diethylamine -> DEAP + H2O", HEAT,
+    R("3-Diethylaminophenol", "Resorcinol + Diethylamine -> DEAP + H2O", PRESS,
       "Resorcinol heated with diethylamine under pressure: one hydroxyl swapped for the amine.", wiki=P["DEAP"], T=200),
     R("Coumarin 1", "DEAP + EthylAcetoacetate -> Coumarin1 + Ethanol + H2O", FLASK,
       "A Pechmann condensation: the phenol and the ketoester close the coumarin ring.", wiki=P["Coumarin1"], T=120),

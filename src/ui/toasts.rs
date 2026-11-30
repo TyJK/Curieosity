@@ -6,8 +6,9 @@
 // slides them in and ages them out.
 //
 // The discoveries and milestones also go into the journal (kept in the save), which the
-// bell in the header opens: every past notification, newest first. Hints about the reaction
-// in hand are left out of it.
+// bell in the header opens: every past notification, newest first, each in full (a pop-up
+// may have said it shorter: "and 7 more on the shelf"). A long one shows its start, and a
+// tap opens it. Hints about the reaction in hand are left out of it.
 use crate::ui::{Button, Clicked};
 use bevy::prelude::*;
 
@@ -46,8 +47,11 @@ impl ToastKind {
     }
 }
 
+/// News waiting for a pop-up: (kind, what the pop-up says). The second list holds, for a
+/// pop-up that says it shorter, the whole of it (pop-up text, full text), which the journal
+/// keeps instead.
 #[derive(Resource, Default)]
-pub struct Toasts(pub Vec<(ToastKind, String)>);
+pub struct Toasts(pub Vec<(ToastKind, String)>, pub Vec<(String, String)>);
 
 /// One past notification.
 #[derive(Clone, Debug, PartialEq)]
@@ -91,6 +95,13 @@ impl Journal {
 impl Toasts {
     pub fn push(&mut self, kind: ToastKind, text: impl Into<String>) {
         self.0.push((kind, text.into()));
+    }
+
+    /// A pop-up that says it short, and the journal keeps the whole of it.
+    pub fn push_full(&mut self, kind: ToastKind, short: impl Into<String>, full: impl Into<String>) {
+        let short = short.into();
+        self.1.push((short.clone(), full.into()));
+        self.0.push((kind, short));
     }
 }
 
@@ -189,12 +200,14 @@ pub fn spawn_toasts_system(
     if toasts.0.is_empty() {
         return;
     }
-    // the journal keeps every discovery and milestone, pop-ups or not
+    // the journal keeps every discovery and milestone, pop-ups or not, and each in full
     for (kind, text) in &toasts.0 {
         if *kind != ToastKind::Hint {
-            journal.push(*kind, text.clone());
+            let full = toasts.1.iter().find(|(s, _)| s == text).map_or(text, |(_, f)| f);
+            journal.push(*kind, full.clone());
         }
     }
+    toasts.1.clear();
     if settings.as_ref().is_some_and(|s| !s.notifications) {
         toasts.0.clear();
         return;
@@ -377,6 +390,31 @@ pub fn fade_toasts_system(
 #[derive(Resource, Default)]
 pub struct JournalUi {
     pub open: bool,
+    /// the long entries opened to their whole text (by place in the journal)
+    pub expanded: std::collections::HashSet<usize>,
+}
+
+/// An entry this long, or of several lines, shows its start until it is tapped open.
+pub const JOURNAL_BRIEF: usize = 110;
+
+/// What a long entry shows until it is opened: its first line, cut at a word to about
+/// JOURNAL_BRIEF letters, and an ellipsis. None when it is short enough to show whole.
+pub fn journal_brief(text: &str) -> Option<String> {
+    let first = text.lines().next().unwrap_or_default();
+    if first.chars().count() <= JOURNAL_BRIEF && !text.contains('\n') {
+        return None;
+    }
+    let mut out = String::new();
+    for word in first.split(' ') {
+        if !out.is_empty() && out.chars().count() + 1 + word.chars().count() > JOURNAL_BRIEF {
+            break;
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(word);
+    }
+    Some(format!("{}…", out.trim_end_matches([',', '.', ':', ';'])))
 }
 
 #[derive(Component)]
@@ -388,9 +426,12 @@ pub struct JournalClose;
 /// The list (rebuilt while the dialog is open and the journal changes).
 #[derive(Component)]
 pub struct JournalList;
-/// One entry in the list (the checks read them).
+/// One entry in the list (the checks read them); a long one opens and closes with a tap.
 #[derive(Component)]
 pub struct JournalRow(pub usize);
+/// The words of an entry.
+#[derive(Component)]
+pub struct JournalRowText;
 
 pub fn spawn_journal(mut commands: Commands, fonts: Res<UiFonts>, assets: Res<AssetServer>) {
     commands
@@ -469,7 +510,7 @@ pub fn spawn_journal(mut commands: Commands, fonts: Res<UiFonts>, assets: Res<As
                     });
                 dialog.spawn(theme::label(
                     &fonts,
-                    "Every discovery and milestone so far, newest first.",
+                    "Every discovery and milestone so far, newest first. Tap a shortened one to read all of it.",
                     theme::XS,
                     theme::Weight::Regular,
                     theme::TEXT_3,
@@ -494,7 +535,19 @@ pub fn spawn_journal(mut commands: Commands, fonts: Res<UiFonts>, assets: Res<As
 pub fn journal_input_system(
     mut ui: ResMut<JournalUi>,
     closers: Query<(), (With<Clicked>, Or<(With<JournalClose>, With<JournalBackdrop>)>)>,
+    rows: Query<&JournalRow, With<Clicked>>,
+    mut was_open: Local<bool>,
 ) {
+    // each opening starts with every entry closed
+    if ui.open && !*was_open {
+        ui.expanded.clear();
+    }
+    *was_open = ui.open;
+    for r in &rows {
+        if !ui.expanded.remove(&r.0) {
+            ui.expanded.insert(r.0);
+        }
+    }
     if !closers.is_empty() {
         ui.open = false;
     }
@@ -509,6 +562,7 @@ pub fn journal_view_system(
     assets: Res<AssetServer>,
     mut root: Query<&mut Node, With<JournalRoot>>,
     mut list: Query<(Entity, &mut ScrollPosition), With<JournalList>>,
+    mut shown: Local<bool>,
 ) {
     if let Ok(mut n) = root.single_mut() {
         let d = if ui.open { Display::Flex } else { Display::None };
@@ -516,13 +570,19 @@ pub fn journal_view_system(
             n.display = d;
         }
     }
-    if !ui.open || !(ui.is_changed() || journal.is_changed()) {
+    if !ui.open {
+        *shown = false;
+        return;
+    }
+    if !(ui.is_changed() || journal.is_changed()) {
         return;
     }
     let (Some(fonts), Ok((list, mut scroll))) = (fonts, list.single_mut()) else { return };
-    if ui.is_changed() {
+    // opening starts at the top; opening an entry keeps the list where it is
+    if ui.is_changed() && !*shown {
         scroll.0 = Vec2::ZERO;
     }
+    *shown = true;
     commands.entity(list).despawn_children();
     commands.entity(list).with_children(|l| {
         if journal.0.is_empty() {
@@ -536,7 +596,9 @@ pub fn journal_view_system(
         }
         for (i, e) in journal.0.iter().enumerate().rev() {
             let accent = e.kind.accent();
-            l.spawn((
+            let brief = journal_brief(&e.text);
+            let open = ui.expanded.contains(&i);
+            let mut row = l.spawn((
                 JournalRow(i),
                 Node {
                     border_radius: BorderRadius::all(Val::Px(theme::R_SM)),
@@ -549,16 +611,33 @@ pub fn journal_view_system(
                 },
                 BackgroundColor(theme::mix(theme::RAISED, accent, 0.06)),
                 BorderColor::all(accent),
-            ))
-            .with_children(|r| {
+            ));
+            // a shortened entry is a button that opens (and closes) it
+            if brief.is_some() {
+                row.insert((Button, crate::ui::focus::NoFocus, Pickable::default()));
+            }
+            row.with_children(|r| {
                 r.spawn(theme::icon(&assets, e.kind.icon(), 16.0, accent));
+                let text = match (&brief, open) {
+                    (Some(b), false) => b.clone(),
+                    _ => e.text.clone(),
+                };
                 r.spawn((
-                    Text::new(e.text.clone()),
+                    JournalRowText,
+                    Text::new(text),
                     TextFont { font: fonts.main.clone().into(), font_size: FontSize::Px(theme::SM), ..default() },
                     TextColor(theme::TEXT),
                     TextLayout::linebreak(LineBreak::WordBoundary),
-                    Node { flex_shrink: 1.0, ..default() },
+                    Node { flex_shrink: 1.0, flex_grow: 1.0, ..default() },
+                    Pickable::IGNORE,
                 ));
+                if brief.is_some() {
+                    // the dropdown's chevron: down to open, up to close
+                    r.spawn((
+                        theme::icon(&assets, "chevron", 14.0, theme::TEXT_2),
+                        UiTransform::from_rotation(Rot2::degrees(if open { -90.0 } else { 90.0 })),
+                    ));
+                }
             });
         }
     });
@@ -577,5 +656,17 @@ mod tests {
         assert_eq!(fold(burst.clone(), 3), burst);
         // room for two: the milestones share one, their lines in the order they came
         assert_eq!(fold(burst, 2), vec![m("Goal reached: Bronze.\nNew materials: Grapes"), h("Nothing happened.")]);
+    }
+
+    #[test]
+    fn a_long_entry_shows_its_start_until_opened() {
+        assert_eq!(journal_brief("Discovered Ammonia"), None);
+        let names: Vec<String> = (1..=30).map(|i| format!("Material {i}")).collect();
+        let long = format!("New materials: {}", names.join(", "));
+        let b = journal_brief(&long).unwrap();
+        assert!(b.ends_with('…') && b.chars().count() <= JOURNAL_BRIEF + 1, "{b}");
+        assert!(long.starts_with(b.trim_end_matches('…')), "cut mid-word: {b}");
+        // several lines folded together open too
+        assert!(journal_brief("Goal reached: Bronze.\nNew materials: Grapes").is_some());
     }
 }

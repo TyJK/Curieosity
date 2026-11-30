@@ -685,7 +685,67 @@ def num(v):
     return repr(float(v))
 
 
-def write_reactions(content, parsed, out_path):
+MOVED = HERE / "moved_keys.json"
+
+
+def recipe_key(process, side):
+    """Reaction::key in src/data/reactions.rs, which a save's list of steps made holds: the
+    vessel and the reactant ids, and in a vessel that weighs the reduced ratio too."""
+    amounts = collections.Counter()
+    for n, i in side:
+        amounts[i] += max(n, 1)
+    ids = sorted(amounts)
+    key = f"{process}:{'+'.join(str(i) for i in ids)}"
+    if process in WEIGHED:
+        g = 0
+        for i in ids:
+            g = _gcd(g, amounts[i])
+        key += "@" + ":".join(str(amounts[i] // g) for i in ids)
+    return key
+
+
+def old_keys(path):
+    """name -> key of each step in the reactions file as it was before this run."""
+    if not path.exists():
+        return {}
+    text = path.read_text(encoding="utf-8")
+    out, seen = {}, collections.Counter()
+    for m in re.finditer(r'name: ("(?:[^"\\]|\\.)*"),\s*reactants: \[(.*?)\],.*?process: (\w+),', text, re.S):
+        name = json.loads(m.group(1))
+        side = [(int(n), int(i)) for i, n in re.findall(r"substance_id: (\d+), moles: (\d+)", m.group(2))]
+        seen[name] += 1
+        out[name] = recipe_key(m.group(3), side)
+    # a name used twice can't say which of its steps moved
+    return {n: k for n, k in out.items() if seen[n] == 1}
+
+
+def moved_keys(content, parsed, out_path):
+    """Steps whose key changed since the reactions file was last written (a recipe moved to
+    another vessel, or its reactants corrected), added to tools/data/moved_keys.json: old key
+    -> key now. A save's steps made are carried over to the new keys when it loads."""
+    subs = content.SUBSTANCES
+    now = {}
+    for e in content.EPOCHS:
+        for r in e.reactions:
+            now.setdefault(r.name, []).append(recipe_key(r.process, [(n, subs[k].id) for n, k in parsed[id(r)][0]]))
+    live = {k for ks in now.values() for k in ks}
+    moved = json.loads(MOVED.read_text(encoding="utf-8")) if MOVED.exists() else {}
+    for name, was in old_keys(out_path).items():
+        keys = now.get(name, [])
+        if len(keys) == 1 and keys[0] != was:
+            moved[was] = keys[0]
+    # follow each to where it ends up now; a key that is some step's again needs no carrying
+    out = {}
+    for old, new in moved.items():
+        hops = 0
+        while new in moved and new not in live and hops < 20:
+            new, hops = moved[new], hops + 1
+        if old not in live and new in live and old != new:
+            out[old] = new
+    return dict(sorted(out.items()))
+
+
+def write_reactions(content, parsed, out_path, moved=None):
     subs = content.SUBSTANCES
     lines = [
         "// assets/data/authored_reactions.ron",
@@ -742,7 +802,13 @@ def write_reactions(content, parsed, out_path):
                 f"            epoch: {ei},",
                 "        ),",
             ]
-    lines += ["    ],", ")", ""]
+    lines.append("    ],")
+    if moved:
+        # steps whose key changed in an update: a save's steps made follow them here
+        lines.append("    moved: [")
+        lines += [f"        ({q(a)}, {q(b)})," for a, b in moved.items()]
+        lines.append("    ],")
+    lines += [")", ""]
     out_path.write_text("\n".join(lines), encoding="utf-8")
 
 
@@ -1175,7 +1241,11 @@ def main():
         return
 
     data = args.assets / "data"
-    write_reactions(content, parsed, data / "authored_reactions.ron")
+    moved = moved_keys(content, parsed, data / "authored_reactions.ron")
+    MOVED.write_text(json.dumps(moved, indent=1) + "\n", encoding="utf-8")
+    if moved:
+        print(f"moved steps          {len(moved)} (a save's steps made carry over)")
+    write_reactions(content, parsed, data / "authored_reactions.ron", moved)
     write_substances(content, paged, data / "authored_substances.ron")
     print(f"wrote {data / 'authored_reactions.ron'}")
     print(f"wrote {data / 'authored_substances.ron'}")

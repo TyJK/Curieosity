@@ -23,6 +23,9 @@
 //     the step it comes from, one tap away.
 //   * The graph pans with the wheel (Shift for sideways) or by dragging the background, and
 //     zooms out with its zoom bar, Ctrl and the wheel, or a pinch.
+//   * The search finds steps by name, by vessel, and by what they make (once found) or take
+//     (once the recipe shows): on the graph each match is ringed in gold and the arrows step
+//     through them, selected and centred; the list shows only the matches.
 use crate::ui::{Button, Clicked, Look};
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
@@ -58,6 +61,63 @@ pub struct TechTreeState {
     pub open: bool,
     pub mode: TechMode,
     pub selected: Option<u32>,
+    /// what is typed in the search
+    pub search: String,
+    /// which match the arrows are on (an index into TechSearch::matches)
+    pub hit: usize,
+}
+
+/// The search's matches: step ids in the tree's order, and the same as a set.
+#[derive(Resource, Default, Debug)]
+pub struct TechSearch {
+    pub matches: Vec<u32>,
+    pub found: std::collections::HashSet<u32>,
+    /// the search these matches are for
+    query: String,
+    /// the list's group sizes while it shows only matches
+    group_len: Option<[usize; 3]>,
+}
+
+/// The search field (a tap brings up a phone's keyboard), its words, and the arrows, count
+/// and clear button beside it while it holds something.
+#[derive(Component)]
+pub struct TechSearchBox;
+#[derive(Component)]
+pub struct TechSearchText;
+#[derive(Component)]
+pub struct TechSearchNav;
+#[derive(Component)]
+pub struct TechSearchCount;
+/// The previous (-1) or next (+1) match.
+#[derive(Component)]
+pub struct TechSearchStep(pub i32);
+#[derive(Component)]
+pub struct TechSearchClear;
+/// The search's row in the toolbar.
+#[derive(Component)]
+pub struct TechSearchRow;
+
+/// What the empty search field says.
+fn tree_search_prompt() -> &'static str {
+    if crate::platform::SOFT_KEYBOARD {
+        "Tap to search steps"
+    } else {
+        "Type to search steps"
+    }
+}
+
+/// Whether a step answers a search (lower case): its name or vessel, what it makes that has
+/// been found, and, once its recipe shows, what it takes.
+pub fn step_matches(r: &Reaction, q: &str, shown: bool, subs: &Substances, progress: &PlayerProgress) -> bool {
+    if q.is_empty() {
+        return false;
+    }
+    let named =
+        |id: u32| subs.0.get(&id).is_some_and(|s| s.name.to_lowercase().contains(q) || s.formula.to_lowercase() == q);
+    r.name.to_lowercase().contains(q)
+        || vessel_name(&r.process).to_lowercase().contains(q)
+        || r.products.iter().any(|p| progress.discovered.contains(&p.substance_id) && named(p.substance_id))
+        || (shown && r.reactants.iter().any(|p| named(p.substance_id)))
 }
 
 // --- markers -----------------------------------------------------------------------
@@ -229,8 +289,8 @@ fn state_accent(s: NodeState) -> Color {
     }
 }
 
-/// (background, border) for a node in a state.
-fn node_look(s: NodeState, selected: bool, hovered: bool) -> (Color, Color) {
+/// (background, border) for a node in a state; a search's match is ringed in gold.
+fn node_look(s: NodeState, selected: bool, hovered: bool, found: bool) -> (Color, Color) {
     let (bg, border) = match s {
         NodeState::Completed => (theme::mix(theme::RAISED, theme::GREEN, 0.13), theme::GREEN.with_alpha(0.55)),
         NodeState::Available => (theme::mix(theme::RAISED, theme::GOLD, 0.17), theme::GOLD),
@@ -238,7 +298,14 @@ fn node_look(s: NodeState, selected: bool, hovered: bool) -> (Color, Color) {
         NodeState::Locked => (theme::SURFACE, theme::LINE),
     };
     let bg = if hovered { theme::mix(bg, theme::TEXT, 0.06) } else { bg };
-    (bg, if selected { theme::CYAN } else { border })
+    let border = if selected {
+        theme::CYAN
+    } else if found {
+        theme::GOLD
+    } else {
+        border
+    };
+    (bg, border)
 }
 
 fn state_icon(s: NodeState) -> &'static str {
@@ -350,6 +417,85 @@ pub fn spawn_tech_tree(mut commands: Commands, fonts: Res<UiFonts>, assets: Res<
                 .with_children(|t| {
                     t.spawn(theme::label(fonts, "Tech Tree", theme::XL, Weight::Semibold, theme::TEXT));
                     t.spawn((TechSummaryText, theme::label(fonts, "", theme::SM, Weight::Regular, theme::TEXT_2)));
+                });
+                bar.spawn((
+                    TechSearchRow,
+                    Node { align_items: AlignItems::Center, column_gap: Val::Px(6.0), flex_shrink: 1.0, ..default() },
+                ))
+                .with_children(|s| {
+                    s.spawn((
+                        theme::button(
+                            Kind::Secondary,
+                            Node {
+                                height: Val::Px(32.0),
+                                width: Val::Px(220.0),
+                                min_width: Val::Px(120.0),
+                                flex_shrink: 1.0,
+                                flex_grow: 0.0,
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(7.0),
+                                padding: UiRect::horizontal(Val::Px(10.0)),
+                                overflow: Overflow::clip(),
+                                ..default()
+                            },
+                            99.0,
+                        ),
+                        TechSearchBox,
+                        crate::ui::onboarding::Tip::Text(
+                            "Search the tree",
+                            "Find steps by name, by vessel, or by what they make once you've found it.",
+                        ),
+                    ))
+                    .with_children(|b| {
+                        b.spawn(theme::icon(assets, "search", 14.0, theme::TEXT_3));
+                        b.spawn((
+                            TechSearchText,
+                            theme::label(fonts, tree_search_prompt(), theme::SM, Weight::Regular, theme::TEXT_3),
+                            TextLayout::no_wrap(),
+                            Pickable::IGNORE,
+                        ));
+                    });
+                    s.spawn((
+                        TechSearchNav,
+                        Node {
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(4.0),
+                            display: Display::None,
+                            ..default()
+                        },
+                    ))
+                    .with_children(|n| {
+                        n.spawn((
+                            TechSearchCount,
+                            theme::label(fonts, "", theme::XS, Weight::Semibold, theme::TEXT_2),
+                            TextLayout::no_wrap(),
+                            Node { margin: UiRect::horizontal(Val::Px(4.0)), ..default() },
+                        ));
+                        for (delta, deg, tip) in [(-1, 180.0, "Previous match"), (1, 0.0, "Next match")] {
+                            n.spawn((
+                                theme::button(
+                                    Kind::Secondary,
+                                    Node {
+                                        width: Val::Px(30.0),
+                                        height: Val::Px(30.0),
+                                        align_items: AlignItems::Center,
+                                        justify_content: JustifyContent::Center,
+                                        ..default()
+                                    },
+                                    theme::R_SM,
+                                ),
+                                TechSearchStep(delta),
+                                crate::ui::onboarding::Tip::Text(tip, "Select it and bring it into view."),
+                            ))
+                            .with_children(|b| {
+                                b.spawn((
+                                    theme::icon(assets, "chevron", 14.0, theme::TEXT),
+                                    UiTransform::from_rotation(Rot2::degrees(deg)),
+                                ));
+                            });
+                        }
+                        theme::spawn_icon_button(n, assets, "close", 30.0, theme::TEXT_2, TechSearchClear);
+                    });
                 });
                 bar.spawn((
                     TechToolbarTools,
@@ -1115,10 +1261,11 @@ pub fn populate_tech_views_system(
     let done = layout.nodes.iter().filter(|n| n.state == NodeState::Completed).count();
     let ready = layout.nodes.iter().filter(|n| n.state == NodeState::Available).count();
     if let Ok(mut t) = summary_q.single_mut() {
+        let total = layout.nodes.len();
         t.0 = if reveal.0 {
-            format!("{} of {} steps done  ·  {} ready to make", done, layout.nodes.len(), ready)
+            format!("{} of {} steps done ({}%)  ·  {} ready to make", done, total, percent(done, total), ready)
         } else {
-            format!("{} of {} steps done", done, layout.nodes.len())
+            format!("{} of {} steps done ({}%)", done, total, percent(done, total))
         };
     }
     links.all = plan.links();
@@ -1183,6 +1330,7 @@ pub fn tech_graph_window_system(
     fonts: Res<UiFonts>,
     assets: Res<AssetServer>,
     zoom: Res<TechZoom>,
+    search: Res<TechSearch>,
 ) {
     let Ok((graph, mut canvas)) = graph_q.single_mut() else {
         return;
@@ -1216,13 +1364,33 @@ pub fn tech_graph_window_system(
             GraphItem::Node(n) => {
                 let info = &layout.nodes[n];
                 let Some(r) = db.authored.get(n).filter(|r| r.id == info.id) else { continue };
-                spawn_node(&mut commands, &fonts, &assets, info, r, state.selected == Some(info.id))
+                spawn_node(
+                    &mut commands,
+                    &fonts,
+                    &assets,
+                    info,
+                    r,
+                    state.selected == Some(info.id),
+                    search.found.contains(&info.id),
+                )
             }
         };
         commands.entity(graph).add_child(e);
         canvas.record(i, e);
     }
 }
+
+/// Done of total as a whole percentage, rounded down: 100% only once every step is done.
+pub fn percent(done: usize, total: usize) -> usize {
+    (done * 100).checked_div(total).unwrap_or(0)
+}
+
+/// An era band's "done/total · %" (gold once the era is finished).
+#[derive(Component)]
+pub struct TechBandCount;
+/// An era band's progress bar's fill (gold once the era is finished).
+#[derive(Component)]
+pub struct TechBandBar;
 
 /// An era's band: a faint column with the era's name, its done/total and a progress bar.
 fn spawn_band(commands: &mut Commands, fonts: &UiFonts, db: &RecipeDatabase, b: &Band, height: f32) -> Entity {
@@ -1273,13 +1441,23 @@ fn spawn_band(commands: &mut Commands, fonts: &UiFonts, db: &RecipeDatabase, b: 
                     theme::label(fonts, db.epoch_name(b.epoch as u8), theme::MD, Weight::Semibold, theme::TEXT),
                     Pickable::IGNORE,
                 ));
+                let complete = b.total > 0 && b.done == b.total;
                 row.spawn((
-                    theme::label(fonts, format!("{}/{}", b.done, b.total), theme::XS, Weight::Regular, theme::TEXT_3),
+                    TechBandCount,
+                    theme::label(
+                        fonts,
+                        format!("{}/{}  ·  {}%", b.done, b.total, percent(b.done, b.total)),
+                        theme::XS,
+                        if complete { Weight::Semibold } else { Weight::Regular },
+                        if complete { theme::GOLD } else { theme::TEXT_3 },
+                    ),
                     Pickable::IGNORE,
                 ));
             });
             h.spawn((theme::label(fonts, era, theme::XS, Weight::Regular, theme::TEXT_3), Pickable::IGNORE));
             let frac = if b.total == 0 { 0.0 } else { b.done as f32 / b.total as f32 };
+            // a finished era's bar turns gold
+            let fill = if b.total > 0 && b.done == b.total { theme::GOLD } else { theme::GREEN };
             h.spawn((
                 Node {
                     border_radius: BorderRadius::all(Val::Px(99.0)),
@@ -1293,13 +1471,14 @@ fn spawn_band(commands: &mut Commands, fonts: &UiFonts, db: &RecipeDatabase, b: 
             ))
             .with_children(|bar| {
                 bar.spawn((
+                    TechBandBar,
                     Node {
                         border_radius: BorderRadius::all(Val::Px(99.0)),
                         width: Val::Percent(frac * 100.0),
                         height: Val::Percent(100.0),
                         ..default()
                     },
-                    BackgroundColor(theme::GREEN),
+                    BackgroundColor(fill),
                     Pickable::IGNORE,
                 ));
             });
@@ -1350,8 +1529,9 @@ fn spawn_node(
     n: &NodeInfo,
     r: &Reaction,
     selected: bool,
+    found: bool,
 ) -> Entity {
-    let (bg, border) = node_look(n.state, selected, false);
+    let (bg, border) = node_look(n.state, selected, false, found);
     let accent = theme::process_color(&r.process);
     let mut node = commands.spawn((
         Button,
@@ -1368,7 +1548,7 @@ fn spawn_node(
             padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
             column_gap: Val::Px(8.0),
             align_items: AlignItems::Center,
-            border: UiRect::all(Val::Px(if n.state == NodeState::Available { 1.5 } else { 1.0 })),
+            border: UiRect::all(Val::Px(if n.state == NodeState::Available || found { 1.5 } else { 1.0 })),
             ..default()
         },
         BackgroundColor(bg),
@@ -1484,6 +1664,7 @@ pub fn tech_list_window_system(
     fonts: Res<UiFonts>,
     assets: Res<AssetServer>,
     reveal: Res<TreeReveal>,
+    search: Res<TechSearch>,
 ) {
     let Ok((content, mut list, mut node, cn)) = content_q.single_mut() else {
         return;
@@ -1518,7 +1699,8 @@ pub fn tech_list_window_system(
     for (id, at, _) in &pass.build {
         let e = if *id >= HEADING_BASE {
             let g = ((*id - HEADING_BASE) as usize).min(layout.groups.len() - 1);
-            spawn_list_heading(&mut commands, &fonts, &assets, layout.groups[g], layout.group_len[g], at.y)
+            let counts = search.group_len.unwrap_or(layout.group_len);
+            spawn_list_heading(&mut commands, &fonts, &assets, layout.groups[g], counts[g], at.y)
         } else {
             let Some(&i) = layout.index.get(id) else { continue };
             let n = &layout.nodes[i];
@@ -1737,6 +1919,7 @@ pub fn tech_node_click_system(
     mut state: ResMut<TechTreeState>,
     mut looks: Query<(&TechNodeButton, &Hovered, Has<Pressed>, &mut BackgroundColor, &mut BorderColor)>,
     mut rows: Query<(&TechListEntry, &mut Skin)>,
+    search: Res<TechSearch>,
 ) {
     let mut sel = state.selected;
     for n in &nodes {
@@ -1762,11 +1945,155 @@ pub fn tech_node_click_system(
             }
         }
     }
-    if changed || !restyled.is_empty() {
+    if changed || !restyled.is_empty() || search.is_changed() {
         for (n, h, pressed, mut bg, mut border) in &mut looks {
-            let (b, c) = node_look(n.1, Some(n.0) == sel, Look::of(h, pressed) == Look::Hover);
+            let (b, c) =
+                node_look(n.1, Some(n.0) == sel, Look::of(h, pressed) == Look::Hover, search.found.contains(&n.0));
             bg.0 = b;
             *border = BorderColor::all(c);
+        }
+    }
+}
+
+/// The search: while the tree is open, typing edits it (a tap on the field brings up a
+/// phone's keyboard). New words find the matches again and go to the first; the arrows step
+/// through them, each selected and centred on the graph. The list shows only the matches
+/// (with the group headings that have some), and every match on the graph is ringed.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn tech_search_system(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut state: ResMut<TechTreeState>,
+    mut search: ResMut<TechSearch>,
+    layout: Res<TechLayout>,
+    data: (Option<Res<RecipeDatabase>>, Res<GameData>, Res<Assets<Substances>>, Res<PlayerProgress>),
+    reveal: Res<TreeReveal>,
+    clicks: (
+        Query<(), (With<Clicked>, With<TechSearchBox>)>,
+        Query<&TechSearchStep, With<Clicked>>,
+        Query<(), (With<Clicked>, With<TechSearchClear>)>,
+    ),
+    mut typing: ResMut<crate::ui::inventory::TypingBox>,
+    mut links: ResMut<TechLinks>,
+    mut texts: Query<
+        (&mut Text, &mut TextColor, Has<TechSearchText>),
+        Or<(With<TechSearchText>, With<TechSearchCount>)>,
+    >,
+    mut nav: Query<&mut Node, With<TechSearchNav>>,
+    mut list_q: Query<&mut VirtualList, With<TechListContent>>,
+) {
+    use crate::ui::inventory::TypingBox;
+    if !state.open {
+        if *typing == TypingBox::Tree {
+            *typing = TypingBox::None;
+            crate::platform::keyboard_hide();
+        }
+        return;
+    }
+    let (boxes, steps, clears) = clicks;
+    if !boxes.is_empty() {
+        *typing = TypingBox::Tree;
+        crate::platform::keyboard_show(&state.search);
+    }
+    if !clears.is_empty() && !state.search.is_empty() {
+        state.search.clear();
+        if *typing == TypingBox::Tree {
+            crate::platform::keyboard_show("");
+        }
+    }
+    let keyboard = crate::platform::keyboard_text().filter(|_| *typing == TypingBox::Tree);
+    let (text, _) = crate::ui::codex::typed(&state.search, &keys, keyboard);
+    if text != state.search {
+        state.search = text;
+    }
+    let q = state.search.trim().to_lowercase();
+    let fresh = q != search.query;
+    let (db, game_data, subs_assets, progress) = data;
+    let Some(db) = db else { return };
+    let Some(subs) = subs_assets.get(&game_data.substances) else { return };
+    if fresh || layout.is_changed() || reveal.is_changed() {
+        let matches: Vec<u32> = layout
+            .nodes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, n)| db.authored.get(i).filter(|r| r.id == n.id).map(|r| (n, r)))
+            .filter(|(n, r)| step_matches(r, &q, n.state == NodeState::Completed || reveal.0, subs, &progress))
+            .map(|(n, _)| n.id)
+            .collect();
+        let found: std::collections::HashSet<u32> = matches.iter().copied().collect();
+        // the list: only the matches, under the headings that have some
+        let shown = if q.is_empty() {
+            search.group_len = None;
+            layout.list.clone()
+        } else {
+            let mut out = Vec::new();
+            let mut counts = [0usize; 3];
+            let mut heading: Option<u32> = None;
+            let mut group = 0usize;
+            for &id in &layout.list {
+                if id >= HEADING_BASE {
+                    heading = Some(id);
+                    group = ((id - HEADING_BASE) as usize).min(2);
+                } else if found.contains(&id) {
+                    if let Some(h) = heading.take() {
+                        out.push(h);
+                    }
+                    out.push(id);
+                    counts[group] += 1;
+                }
+            }
+            search.group_len = Some(counts);
+            out
+        };
+        if let Ok(mut list) = list_q.single_mut() {
+            list.set(shown, []);
+        }
+        if search.matches != matches || search.found != found {
+            search.matches = matches;
+            search.found = found;
+        }
+        if fresh {
+            search.query = q.clone();
+            state.hit = 0;
+            if let Some(&first) = search.matches.first() {
+                state.selected = Some(first);
+                links.reveal(first);
+            }
+        }
+    }
+    // the arrows: the previous or next match, selected and centred
+    let n = search.matches.len();
+    if n > 0 {
+        for s in &steps {
+            state.hit = (state.hit as i32 + s.0).rem_euclid(n as i32) as usize;
+            let id = search.matches[state.hit];
+            state.selected = Some(id);
+            links.reveal(id);
+        }
+    }
+    let busy = !q.is_empty();
+    for mut node in &mut nav {
+        let d = if busy { Display::Flex } else { Display::None };
+        if node.display != d {
+            node.display = d;
+        }
+    }
+    for (mut t, mut c, field) in &mut texts {
+        let (words, color) = if field {
+            if state.search.is_empty() {
+                (tree_search_prompt().to_string(), theme::TEXT_3)
+            } else {
+                (format!("{}|", state.search), theme::TEXT)
+            }
+        } else if n == 0 {
+            ("No steps match".to_string(), theme::TEXT_3)
+        } else {
+            (format!("{} of {}", state.hit.min(n - 1) + 1, n), theme::TEXT_2)
+        };
+        if t.0 != words {
+            t.0 = words;
+        }
+        if c.0 != color {
+            c.0 = color;
         }
     }
 }
@@ -2033,18 +2360,24 @@ pub fn update_tech_detail_system(
 // ---------------------------------------------------------------------------------------
 // Scrolling and panning
 // ---------------------------------------------------------------------------------------
-/// Held upright the toolbar takes two rows: the title and its counts above (the close
-/// button stays in the corner), the legend and Graph / List below.
+/// Held upright the toolbar takes three rows: the title and its counts above (the close
+/// button stays in the corner), the search, then the legend and Graph / List.
 #[allow(clippy::type_complexity)]
 pub fn tech_toolbar_fit_system(
     portrait: Res<crate::ui::shell::Portrait>,
     mut nodes: Query<
-        (&mut Node, Has<TechToolbar>, Has<TechToolbarTitle>, Has<TechToolbarTools>),
-        Or<(With<TechToolbar>, With<TechToolbarTitle>, With<TechToolbarTools>, With<TechCloseButton>)>,
+        (&mut Node, Has<TechToolbar>, Has<TechToolbarTitle>, Has<TechToolbarTools>, Has<TechSearchRow>),
+        Or<(
+            With<TechToolbar>,
+            With<TechToolbarTitle>,
+            With<TechToolbarTools>,
+            With<TechCloseButton>,
+            With<TechSearchRow>,
+        )>,
     >,
 ) {
     let up = portrait.0;
-    for (mut n, bar, title, tools) in &mut nodes {
+    for (mut n, bar, title, tools, search) in &mut nodes {
         let mut want = n.clone();
         if bar {
             want.height = if up { Val::Auto } else { Val::Px(TOOLBAR_H) };
@@ -2059,6 +2392,8 @@ pub fn tech_toolbar_fit_system(
             // room on its right for the close button
             want.width = if up { Val::Percent(100.0) } else { Val::Auto };
             want.padding = UiRect::right(Val::Px(if up { 40.0 } else { 0.0 }));
+        } else if search {
+            want.width = if up { Val::Percent(100.0) } else { Val::Auto };
         } else if tools {
             want.width = if up { Val::Percent(100.0) } else { Val::Auto };
             want.justify_content = if up { JustifyContent::SpaceBetween } else { JustifyContent::Default };

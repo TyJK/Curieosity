@@ -149,12 +149,15 @@ def pack(check=False):
     estimated = estimated_values()
     packed = [(sid, fix_text(sid, drop_estimates(sid, b, estimated))) for sid, b in subs if sid in keep]
     sub_out = s_head + "".join(b for _, b in packed) + s_tail
-    pictures = sorted(i for i in in_play if (LIBRARY / "structures" / f"{i}.png").exists())
+    # a picture drawn into assets/structures on another machine (an update's new substances) counts
+    # too: the pack never deletes a picture in play for want of a copy in this library
+    pictures = sorted(i for i in in_play
+                      if (LIBRARY / "structures" / f"{i}.png").exists() or (STRUCTURES / f"{i}.png").exists())
     retired = DATA / "reactions.ron"  # the library reactions the game used to load
 
     print(f"library   {len(subs):>7} substances")
     print(f"in play   {len(in_play):>7} substances ({len(keep)} from the library, the rest authored)")
-    print(f"pictures  {len(pictures):>7} of {len(in_play)} in play have one in library/structures")
+    print(f"pictures  {len(pictures):>7} of {len(in_play)} in play have one")
     if check:
         for sid, phrase in suspect_articles(packed):
             print(f"article?  {sid}: ...{phrase}...")
@@ -178,7 +181,8 @@ def pack(check=False):
     copied = removed = 0
     for name in sorted(want):
         src, dst = LIBRARY / "structures" / name, STRUCTURES / name
-        if not dst.exists() or dst.stat().st_size != src.stat().st_size or dst.read_bytes() != src.read_bytes():
+        if src.exists() and (not dst.exists() or dst.stat().st_size != src.stat().st_size
+                             or dst.read_bytes() != src.read_bytes()):
             shutil.copyfile(src, dst)
             copied += 1
     for p in STRUCTURES.glob("*.png"):

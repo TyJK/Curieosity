@@ -403,6 +403,7 @@ pub enum TypingBox {
     Codex,
     Reactions,
     Lessons,
+    Tree,
 }
 
 /// The shelf's search box, its text and its clear button.

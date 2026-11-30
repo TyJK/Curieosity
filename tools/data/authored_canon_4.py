@@ -279,7 +279,7 @@ E5.reactions += [
     R("Pentachlorophenol", "Phenol + 5 Cl2 -> PCP + 5 HCl", CAT,
       "Phenol chlorinated all the way round over aluminium chloride.", wiki=1250286, cat="AlCl3", T=150),
     R("Nitropropanes", "Propane + HNO3 -> NitroPropane1 + H2O", PRESS,
-      "Propane nitrated in the gas phase; 1-nitropropane is distilled from the mixture.", wiki=41442973, T=400),
+      "Propane nitrated in the gas phase, where its carbon chain also breaks: 1-nitropropane is one of four nitroalkanes that come out.", wiki=41442973, T=400),
     R("N-Methylaniline", "Aniline + Methanol -> NMethylaniline + H2O", CRACKER,
       "Aniline methylated once over copper.", wiki=31636534, cat="Cu", T=250),
     R("Picolines", "6 Acetaldehyde + 2 NH3 -> Picoline2 + Picoline4 + 6 H2O + 2 H2", CAT,

@@ -248,7 +248,7 @@ E3.reactions += [
       wiki="2-Nitrochlorobenzene", T=50),
     R("Tin(II) Chloride", "Sn + 2 HCl -> SnCl2 + H2", MIX,
       "Tin dissolves slowly in hydrochloric acid, giving off hydrogen.", wiki="Tin(II)_chloride"),
-    R("Fat Splitting of Colza Oil", "ColzaOil + 3 H2O -> 3 ErucicAcid + Glycerol", HEAT,
+    R("Fat Splitting of Colza Oil", "ColzaOil + 3 H2O -> 3 ErucicAcid + Glycerol", PRESS,
       "Rapeseed oil split by steam under pressure: half the acid that comes out is erucic.",
       wiki="Erucic_acid", T=250),
 ]

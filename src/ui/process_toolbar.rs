@@ -138,15 +138,32 @@ pub struct PickTiers(pub &'static str);
 /// One vessel in an open tier list.
 #[derive(Component, Clone, Debug)]
 pub struct PickVessel(pub ProcessType);
+/// A family card's top row: its picture, and its tier button or lock.
+#[derive(Component)]
+pub struct PickFamilyTop;
+/// A family card's vessel name.
+#[derive(Component)]
+pub struct PickFamilyName;
+/// A family's open tier list: a row of the grid under its card's row.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct TierList(pub &'static str);
+/// Frames left in which a just-opened tier list may still scroll the grid to show itself
+/// (tier_list_scroll_system); the picker has settled at 0.
+#[derive(Resource, Default, Debug)]
+pub struct TierListScroll(pub u8);
 
 pub struct VesselPickerPlugin;
 
 impl Plugin for VesselPickerPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<VesselPicker>()
+            .init_resource::<TierListScroll>()
             .add_message::<PlaceVessel>()
             // (the picker is spawned with the rest of the interface, once the fonts are in)
-            .add_systems(Update, (vessel_picker_input_system, vessel_picker_view_system).chain());
+            .add_systems(
+                Update,
+                (vessel_picker_input_system, vessel_picker_view_system, tier_list_scroll_system).chain(),
+            );
     }
 }
 
@@ -293,7 +310,12 @@ pub fn vessel_picker_input_system(
 }
 
 /// Builds the cards when the picker opens, a tier list opens or closes, or a vessel unlocks
-/// while it is up; and sizes them to the screen (two across on a phone held upright).
+/// while it is up; and sizes them to the screen (two across on a phone held upright). A card
+/// is the family's picture with its tier button (or lock) beside it, then the vessel's name
+/// and its family, so the button always sits inside the card's corner whatever the name. An
+/// open tier list is a row of its own under the card's row, as wide as the grid: it pushes
+/// the rows below down instead of covering them, and the grid scrolls to show it
+/// (tier_list_scroll_system).
 #[allow(clippy::too_many_arguments)]
 pub fn vessel_picker_view_system(
     mut commands: Commands,
@@ -305,7 +327,7 @@ pub fn vessel_picker_view_system(
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     ui_scale: Res<UiScale>,
     mut root: Query<&mut Node, With<VesselPickerRoot>>,
-    mut grid: Query<(Entity, Option<&Children>, &mut Node), (With<VesselPickerGrid>, Without<VesselPickerRoot>)>,
+    grid: Query<(Entity, Option<&Children>), (With<VesselPickerGrid>, Without<VesselPickerRoot>)>,
     mut built: Local<Option<(Option<&'static str>, usize, u32)>>,
 ) {
     let Ok(mut root_node) = root.single_mut() else { return };
@@ -325,17 +347,7 @@ pub fn vessel_picker_view_system(
         return;
     }
     *built = Some(key);
-    let Ok((grid_e, children, mut grid_node)) = grid.single_mut() else { return };
-    // a tier list open on the last row hangs below the cards: room for it to scroll to
-    let fams = families();
-    let last_row = picker
-        .tiers
-        .and_then(|f| fams.iter().position(|x| *x == f))
-        .is_some_and(|i| i / cols == (fams.len() - 1) / cols);
-    let room = if last_row { picker.tiers.map_or(0.0, |f| family_vessels(f).len() as f32 * 48.0 + 20.0) } else { 0.0 };
-    if grid_node.padding.bottom != Val::Px(room) {
-        grid_node.padding.bottom = Val::Px(room);
-    }
+    let Ok((grid_e, children)) = grid.single() else { return };
     if let Some(c) = children {
         for e in c.iter() {
             commands.entity(e).try_despawn();
@@ -344,173 +356,272 @@ pub fn vessel_picker_view_system(
     let subs = names.1.get(&names.0.substances);
     let (fonts, assets) = look;
     let card_w = Val::Percent((100.0 - 1.6 * (cols as f32 - 1.0)) / cols as f32 - 0.2);
+    let cards: Vec<(&'static str, &'static VesselDef)> =
+        families().into_iter().filter_map(|f| family_pick(f, &unlocks).map(|p| (f, p))).collect();
+    // the open list goes after the last card of its family's row
+    let list_after = picker.tiers.and_then(|f| cards.iter().position(|(fam, _)| *fam == f)).map(|i| {
+        let row_end = (i / cols + 1) * cols;
+        row_end.min(cards.len()) - 1
+    });
     commands.entity(grid_e).with_children(|g| {
-        for fam in families() {
-            let Some(pick) = family_pick(fam, &unlocks) else { continue };
-            let members = family_vessels(fam);
-            let open_n = members.iter().filter(|v| unlocks.0.contains(&v.process)).count();
-            let open = open_n > 0;
-            let accent = theme::process_color(&pick.process);
-            // an open tier list hangs over the cards below it
-            let open_list = picker.tiers == Some(fam);
-            g.spawn((
-                Node { width: card_w, flex_direction: FlexDirection::Column, ..default() },
-                ZIndex(if open_list { 10 } else { 0 }),
-            ))
-                .with_children(|col| {
-                    col.spawn((
-                        theme::button(
-                            if open { Kind::Accent(accent) } else { Kind::Disabled },
-                            Node {
-                                min_height: Val::Px(68.0),
-                                align_items: AlignItems::Center,
-                                column_gap: Val::Px(10.0),
-                                padding: UiRect::axes(Val::Px(10.0), Val::Px(8.0)),
-                                ..default()
-                            },
-                            theme::R_MD,
-                        ),
-                        PickFamily(fam),
-                        crate::ui::onboarding::Tip::Vessel(pick.process.clone()),
-                        Name::new(format!("Pick-{fam}")),
-                    ))
-                    .with_children(|b| {
-                        b.spawn((
-                            ImageNode::new(assets.load(vessel_art_path(&pick.process, "outline")))
-                                .with_color(if open { accent } else { accent.with_alpha(0.3) }),
-                            Node { width: Val::Px(44.0), height: Val::Px(44.0), flex_shrink: 0.0, ..default() },
-                            Pickable::IGNORE,
-                        ));
-                        b.spawn((
-                            Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, flex_shrink: 1.0, ..default() },
-                            Pickable::IGNORE,
-                        ))
-                        .with_children(|t| {
-                            t.spawn((
-                                theme::label(&fonts, pick.name, theme::MD, Weight::Semibold, theme::TEXT),
-                                Pickable::IGNORE,
-                            ));
-                            let sub = if open {
-                                format!("{} · {}", pick.category, roman(pick.tier))
-                            } else {
-                                match unlocked_by(&pick.process, &db, subs) {
-                                    Some(n) => format!("Needs {n}"),
-                                    None => "Locked".to_string(),
-                                }
-                            };
-                            t.spawn((
-                                theme::label(
-                                    &fonts,
-                                    sub,
-                                    theme::XS,
-                                    Weight::Regular,
-                                    if open { theme::mix(accent, theme::TEXT_2, 0.5) } else { theme::TEXT_3 },
-                                ),
-                                Pickable::IGNORE,
-                            ));
-                        });
-                        if !open {
-                            b.spawn((
-                                ImageNode::new(assets.load("images/ui/lock.png")).with_color(theme::TEXT_3),
-                                Node { width: Val::Px(16.0), height: Val::Px(16.0), flex_shrink: 0.0, ..default() },
-                                Pickable::IGNORE,
-                            ));
-                        } else if members.len() > 1 {
-                            // the family's tiers: a dropdown of the lower ones
-                            b.spawn((
-                                theme::button(
-                                    if picker.tiers == Some(fam) { Kind::Tab } else { Kind::Secondary },
-                                    Node {
-                                        height: Val::Px(36.0),
-                                        min_width: Val::Px(52.0),
-                                        padding: UiRect::horizontal(Val::Px(8.0)),
-                                        column_gap: Val::Px(4.0),
-                                        align_items: AlignItems::Center,
-                                        justify_content: JustifyContent::Center,
-                                        flex_shrink: 0.0,
-                                        ..default()
-                                    },
-                                    theme::R_SM,
-                                ),
-                                PickTiers(fam),
-                                crate::ui::onboarding::Tip::Text(
-                                    "Tiers",
-                                    "Pick a lower tier: where two tiers know the same mix, the lower one makes the plainer product.",
-                                ),
-                            ))
-                            .with_children(|t| {
-                                t.spawn((
-                                    theme::label(&fonts, roman(pick.tier), theme::SM, Weight::Semibold, theme::TEXT),
-                                    Pickable::IGNORE,
-                                ));
-                                t.spawn(theme::icon_down(&assets, 12.0, theme::TEXT_2));
-                            });
-                        }
-                    });
-                    if open_list {
-                        col.spawn((
-                            Node {
-                                position_type: PositionType::Absolute,
-                                top: Val::Percent(100.0),
-                                left: Val::Px(0.0),
-                                right: Val::Px(0.0),
-                                margin: UiRect::top(Val::Px(4.0)),
-                                flex_direction: FlexDirection::Column,
-                                row_gap: Val::Px(4.0),
-                                padding: UiRect::all(Val::Px(6.0)),
-                                border: UiRect::all(Val::Px(1.0)),
-                                border_radius: BorderRadius::all(Val::Px(theme::R_MD)),
-                                ..default()
-                            },
-                            BackgroundColor(theme::SURFACE),
-                            BorderColor::all(theme::LINE_STRONG),
-                            theme::shadow(20.0, 6.0, 0.6),
-                        ))
-                        .with_children(|list| {
-                        for v in &members {
-                            let on = unlocks.0.contains(&v.process);
-                            let c = theme::process_color(&v.process);
-                            list.spawn((
-                                theme::button(
-                                    if on { Kind::Row } else { Kind::Disabled },
-                                    Node {
-                                        min_height: Val::Px(44.0),
-                                        align_items: AlignItems::Center,
-                                        column_gap: Val::Px(8.0),
-                                        padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
-                                        ..default()
-                                    },
-                                    theme::R_SM,
-                                ),
-                                PickVessel(v.process.clone()),
-                                crate::ui::onboarding::Tip::Vessel(v.process.clone()),
-                            ))
-                            .with_children(|r| {
-                                r.spawn((
-                                    ImageNode::new(assets.load(vessel_art_path(&v.process, "outline")))
-                                        .with_color(if on { c } else { c.with_alpha(0.3) }),
-                                    Node { width: Val::Px(28.0), height: Val::Px(28.0), flex_shrink: 0.0, ..default() },
-                                    Pickable::IGNORE,
-                                ));
-                                let text = if on {
-                                    format!("{}  ·  {}", v.name, roman(v.tier))
-                                } else {
-                                    match unlocked_by(&v.process, &db, subs) {
-                                        Some(n) => format!("{}  ·  needs {n}", v.name),
-                                        None => v.name.to_string(),
-                                    }
-                                };
-                                r.spawn((
-                                    theme::label(&fonts, text, theme::SM, Weight::Regular, if on { theme::TEXT } else { theme::TEXT_3 }),
-                                    Pickable::IGNORE,
-                                ));
-                            });
-                        }
-                        });
-                    }
-                });
+        for (i, (fam, pick)) in cards.iter().enumerate() {
+            let (fam, pick) = (*fam, *pick);
+            spawn_family_card(g, &fonts, &assets, &db, subs, &unlocks, &picker, fam, pick, card_w);
+            if list_after == Some(i) {
+                if let Some(open) = picker.tiers {
+                    spawn_tier_list(g, &fonts, &assets, &db, subs, &unlocks, open);
+                }
+            }
         }
     });
+}
+
+/// One family's card: picture and tier button (or lock) on top, then name and family.
+#[allow(clippy::too_many_arguments)]
+fn spawn_family_card(
+    g: &mut ChildSpawnerCommands,
+    fonts: &UiFonts,
+    assets: &AssetServer,
+    db: &RecipeDatabase,
+    subs: Option<&Substances>,
+    unlocks: &ProcessUnlocks,
+    picker: &VesselPicker,
+    fam: &'static str,
+    pick: &'static VesselDef,
+    card_w: Val,
+) {
+    let members = family_vessels(fam);
+    let open = members.iter().any(|v| unlocks.0.contains(&v.process));
+    let accent = theme::process_color(&pick.process);
+    g.spawn((
+        theme::button(
+            if open { Kind::Accent(accent) } else { Kind::Disabled },
+            Node {
+                width: card_w,
+                min_height: Val::Px(96.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(3.0),
+                padding: UiRect::all(Val::Px(10.0)),
+                ..default()
+            },
+            theme::R_MD,
+        ),
+        PickFamily(fam),
+        crate::ui::onboarding::Tip::Vessel(pick.process.clone()),
+        Name::new(format!("Pick-{fam}")),
+    ))
+    .with_children(|b| {
+        b.spawn((
+            PickFamilyTop,
+            Node {
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::FlexStart,
+                margin: UiRect::bottom(Val::Px(3.0)),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|top| {
+            top.spawn((
+                ImageNode::new(assets.load(vessel_art_path(&pick.process, "outline")))
+                    .with_color(if open { accent } else { accent.with_alpha(0.3) }),
+                Node { width: Val::Px(40.0), height: Val::Px(40.0), flex_shrink: 0.0, ..default() },
+                Pickable::IGNORE,
+            ));
+            if !open {
+                top.spawn(theme::icon(assets, "lock", 16.0, theme::TEXT_3));
+            } else if members.len() > 1 {
+                // the family's tiers: a dropdown of the lower ones, in the card's corner
+                top.spawn((
+                    theme::button(
+                        if picker.tiers == Some(fam) { Kind::Tab } else { Kind::Secondary },
+                        Node {
+                            height: Val::Px(32.0),
+                            min_width: Val::Px(52.0),
+                            padding: UiRect::horizontal(Val::Px(8.0)),
+                            column_gap: Val::Px(4.0),
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                        theme::R_SM,
+                    ),
+                    PickTiers(fam),
+                    crate::ui::onboarding::Tip::Text(
+                        "Tiers",
+                        "Pick a lower tier: where two tiers know the same mix, the lower one makes the plainer product.",
+                    ),
+                ))
+                .with_children(|t| {
+                    t.spawn((theme::label(fonts, roman(pick.tier), theme::SM, Weight::Semibold, theme::TEXT), Pickable::IGNORE));
+                    if picker.tiers == Some(fam) {
+                        t.spawn((
+                            theme::icon(assets, "chevron", 12.0, theme::TEXT_2),
+                            UiTransform::from_rotation(Rot2::degrees(-90.0)),
+                        ));
+                    } else {
+                        t.spawn(theme::icon_down(assets, 12.0, theme::TEXT_2));
+                    }
+                });
+            }
+        });
+        b.spawn((
+            PickFamilyName,
+            theme::label(fonts, pick.name, theme::MD, Weight::Semibold, theme::TEXT),
+            TextLayout::linebreak(LineBreak::WordBoundary),
+            Pickable::IGNORE,
+        ));
+        let sub = if open {
+            if members.len() > 1 { pick.category.to_string() } else { format!("{} · {}", pick.category, roman(pick.tier)) }
+        } else {
+            match unlocked_by(&pick.process, db, subs) {
+                Some(n) => format!("Needs {n}"),
+                None => "Locked".to_string(),
+            }
+        };
+        b.spawn((
+            theme::label(
+                fonts,
+                sub,
+                theme::XS,
+                Weight::Regular,
+                if open { theme::mix(accent, theme::TEXT_2, 0.5) } else { theme::TEXT_3 },
+            ),
+            TextLayout::linebreak(LineBreak::WordBoundary),
+            Pickable::IGNORE,
+        ));
+    });
+}
+
+/// A family's open tier list: a row as wide as the grid, under its card's row, with a
+/// button for each of its vessels (locked ones say what unlocks them).
+fn spawn_tier_list(
+    g: &mut ChildSpawnerCommands,
+    fonts: &UiFonts,
+    assets: &AssetServer,
+    db: &RecipeDatabase,
+    subs: Option<&Substances>,
+    unlocks: &ProcessUnlocks,
+    fam: &'static str,
+) {
+    let members = family_vessels(fam);
+    let accent = members.first().map(|v| theme::process_color(&v.process)).unwrap_or(theme::LINE_STRONG);
+    g.spawn((
+        TierList(fam),
+        Node {
+            width: Val::Percent(100.0),
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(6.0),
+            padding: UiRect::all(Val::Px(10.0)),
+            border: UiRect::all(Val::Px(1.0)),
+            border_radius: BorderRadius::all(Val::Px(theme::R_MD)),
+            ..default()
+        },
+        BackgroundColor(theme::mix(theme::SURFACE, accent, 0.06)),
+        BorderColor::all(accent.with_alpha(0.7)),
+        Name::new(format!("Tiers-{fam}")),
+    ))
+    .with_children(|list| {
+        list.spawn(theme::label(
+            fonts,
+            format!("{} tiers", fam.to_uppercase()),
+            theme::XS,
+            Weight::Bold,
+            theme::TEXT_2,
+        ));
+        list.spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: Val::Px(6.0), row_gap: Val::Px(6.0), ..default() })
+            .with_children(|row| {
+                for v in &members {
+                    let on = unlocks.0.contains(&v.process);
+                    let c = theme::process_color(&v.process);
+                    row.spawn((
+                        theme::button(
+                            if on { Kind::Row } else { Kind::Disabled },
+                            Node {
+                                min_height: Val::Px(44.0),
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(8.0),
+                                padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
+                                ..default()
+                            },
+                            theme::R_SM,
+                        ),
+                        PickVessel(v.process.clone()),
+                        crate::ui::onboarding::Tip::Vessel(v.process.clone()),
+                    ))
+                    .with_children(|r| {
+                        r.spawn((
+                            ImageNode::new(assets.load(vessel_art_path(&v.process, "outline"))).with_color(if on {
+                                c
+                            } else {
+                                c.with_alpha(0.3)
+                            }),
+                            Node { width: Val::Px(28.0), height: Val::Px(28.0), flex_shrink: 0.0, ..default() },
+                            Pickable::IGNORE,
+                        ));
+                        r.spawn((
+                            theme::label(
+                                fonts,
+                                format!("{} · {}", v.name, roman(v.tier)),
+                                theme::SM,
+                                Weight::Semibold,
+                                if on { theme::TEXT } else { theme::TEXT_3 },
+                            ),
+                            TextLayout::no_wrap(),
+                            Pickable::IGNORE,
+                        ));
+                        if !on {
+                            let why = match unlocked_by(&v.process, db, subs) {
+                                Some(n) => format!("needs {n}"),
+                                None => "locked".to_string(),
+                            };
+                            r.spawn((
+                                theme::label(fonts, why, theme::XS, Weight::Regular, theme::TEXT_3),
+                                TextLayout::no_wrap(),
+                                Pickable::IGNORE,
+                            ));
+                        }
+                    });
+                }
+            });
+    });
+}
+
+/// Brings a tier list that has just opened into view: the grid scrolls down until the list's
+/// bottom shows (or up until its top does), once it has been laid out.
+pub fn tier_list_scroll_system(
+    added: Query<(), Added<TierList>>,
+    lists: Query<(&ComputedNode, &UiGlobalTransform), With<TierList>>,
+    mut grid: Query<(&ComputedNode, &UiGlobalTransform, &mut ScrollPosition), With<VesselPickerGrid>>,
+    mut pending: ResMut<TierListScroll>,
+) {
+    if !added.is_empty() {
+        pending.0 = 4;
+    }
+    if pending.0 == 0 {
+        return;
+    }
+    pending.0 -= 1;
+    let (Ok((ln, lg)), Ok((gn, gg, mut scroll))) = (lists.single(), grid.single_mut()) else { return };
+    if ln.size.y < 1.0 || gn.size.y < 1.0 {
+        return;
+    }
+    let inv = gn.inverse_scale_factor();
+    let (l_top, l_bottom) = ((lg.translation.y - ln.size.y / 2.0) * inv, (lg.translation.y + ln.size.y / 2.0) * inv);
+    let (g_top, g_bottom) = ((gg.translation.y - gn.size.y / 2.0) * inv, (gg.translation.y + gn.size.y / 2.0) * inv);
+    let dy = if l_bottom > g_bottom - 4.0 {
+        // no further than keeps the list's top in sight
+        (l_bottom - g_bottom + 8.0).min((l_top - g_top - 4.0).max(0.0))
+    } else if l_top < g_top {
+        l_top - g_top - 8.0
+    } else {
+        0.0
+    };
+    if dy.abs() > 0.5 {
+        scroll.0.y = (scroll.0.y + dy).max(0.0);
+    }
 }
 
 /// Fires the authored milestones: discovering a milestone's substance unlocks its vessels
@@ -572,18 +683,20 @@ pub fn milestone_system(
                 toasts.push(ToastKind::Milestone, format!("New vessel unlocked: {v}. {why}"));
             }
             if !new_materials.is_empty() {
-                // a long grant reads better as a count than as a wall of names
+                // a long grant's pop-up reads better as a count than as a wall of names; the
+                // notifications keep every name
                 const SHOWN: usize = 5;
-                let text = if new_materials.len() > SHOWN {
-                    format!(
+                let full = format!("New materials: {}", new_materials.join(", "));
+                if new_materials.len() > SHOWN {
+                    let short = format!(
                         "New materials: {} and {} more on the shelf",
                         new_materials[..SHOWN].join(", "),
                         new_materials.len() - SHOWN
-                    )
+                    );
+                    toasts.push_full(ToastKind::Milestone, short, full);
                 } else {
-                    format!("New materials: {}", new_materials.join(", "))
-                };
-                toasts.push(ToastKind::Milestone, text);
+                    toasts.push(ToastKind::Milestone, full);
+                }
             }
         }
         if !any {

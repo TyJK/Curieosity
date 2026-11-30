@@ -387,7 +387,12 @@ fn key_focus_system(
     tree: FocusTree,
     buttons: Query<(), With<Button>>,
     draggable: Query<(), With<Draggable>>,
-    typing: (Res<CodexState>, Res<ReactionLibState>, Res<crate::ui::inventory::ShelfSearch>),
+    typing: (
+        Res<CodexState>,
+        Res<ReactionLibState>,
+        Res<crate::ui::inventory::ShelfSearch>,
+        Res<crate::ui::tech_tree::TechTreeState>,
+    ),
     mut scrollers: Query<(&Node, &ComputedNode, &UiGlobalTransform, &mut ScrollPosition)>,
     window: Query<Entity, With<PrimaryWindow>>,
     pads: Query<&Gamepad>,
@@ -413,7 +418,7 @@ fn key_focus_system(
     } else {
         None
     };
-    let searching = typing.0.open || typing.1.open || typing.2.typing;
+    let searching = typing.0.open || typing.1.open || typing.2.typing || typing.3.open;
     let press = keys.just_pressed(KeyCode::Enter)
         || keys.just_pressed(KeyCode::NumpadEnter)
         || (!searching && keys.just_pressed(KeyCode::Space))
