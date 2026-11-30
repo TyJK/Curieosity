@@ -79,7 +79,7 @@ S("1302-81-4", "Al2S3", "Aluminium sulfide", "Al2S3", "Solid", 5022827,
   "A grey solid that reeks of rotten eggs in damp air as it hydrolyses to hydrogen sulfide.", lib=3262)
 S("13530-50-2", "AlH2PO43", "Aluminium dihydrogen phosphate", "Al(H2PO4)3", "Solid", 57302917,
   "A binder for refractories and heat-resistant coatings.", lib=3462)
-S("1740-19-8", "DehydroabieticAcid", "Dehydroabietic acid", "C20H28O2", "Solid", "Dehydroabietic_acid",
+S("1740-19-8", "DehydroabieticAcid", "Dehydroabietic acid", "C20H28O2", "Solid", "Rosin",
   "Disproportionated rosin's main acid, used in emulsifiers for synthetic rubber.", lib=4126)
 S("26658-19-5", "Span65", "Sorbitan tristearate", "C60H114O8", "Solid", 12249227,
   "Span 65, which keeps chocolate from blooming.", lib=4902)
@@ -119,7 +119,7 @@ E4.reactions += [
     R("Quinaldine", "Aniline + 2 Acetaldehyde -> Quinaldine + 2 H2O + H2", FLASK,
       "The Doebner-Miller reaction of aniline with acetaldehyde in acid.", wiki=12275721, T=100),
     R("o-Dichlorobenzene", "Chlorobenzene + Cl2 -> oDCB + HCl", FLASK,
-      "Chlorobenzene chlorinated again; the ortho isomer is distilled from the para.", wiki=5717096, T=60),
+      "Chlorobenzene chlorinated again without iron: the ortho isomer forms alongside the para.", wiki=5717096, T=60),
     R("3-MCPD", "Glycerol + HCl -> MCPD + H2O", FLASK,
       "Glycerol chlorinated once by hydrochloric acid.", wiki=19808050, T=100),
     R("Aluminium Sulfide", "2 Al + 3 S -> Al2S3", HEAT,
@@ -192,7 +192,7 @@ E5.reactions += [
     R("Allyl Hexanoate", "Hexanoic + AllylAlcohol -> AllylCaproate + H2O", CAT,
       "Hexanoic acid esterified with allyl alcohol.", wiki=25398621, cat="H2SO4", T=100),
     R("Disproportionated Rosin", "Rosin -> DehydroabieticAcid + H2", CAT,
-      "Rosin heated over palladium: some rings lose hydrogen, others gain it.", wiki="Dehydroabietic_acid",
+      "Rosin heated over palladium: some rings lose hydrogen, others gain it.", wiki="Rosin",
       cat="Pd", T=250),
     R("Span 65", "Sorbitol + 3 StearicAcid -> Span65 + 4 H2O", HEAT,
       "Sorbitan esterified with three stearic acids.", wiki=12249227, T=230),

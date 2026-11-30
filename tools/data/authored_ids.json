@@ -1554,6 +1554,10 @@
   "lib": true,
   "name": "(-)-Carvone"
  },
+ "CaseinHydrolysate": {
+  "id": 1683,
+  "lib": false
+ },
  "CastorBeans": {
   "id": 473,
   "lib": false
@@ -1603,6 +1607,10 @@
   "id": 6328,
   "lib": true,
   "name": "Cerium carbonate"
+ },
+ "CeCl3": {
+  "id": 1685,
+  "lib": false
  },
  "CeMolybdate": {
   "id": 1512,
@@ -1670,6 +1678,10 @@
  },
  "Chlorhexidine": {
   "id": 1258,
+  "lib": false
+ },
+ "ChlorideVapours": {
+  "id": 1690,
   "lib": false
  },
  "Chlorobenzene": {
@@ -3765,6 +3777,10 @@
   "lib": true,
   "name": "Trichlorosilane"
  },
+ "HSiCl3Vapour": {
+  "id": 1682,
+  "lib": false
+ },
  "HSpodumene": {
   "id": 126,
   "lib": false
@@ -4512,6 +4528,10 @@
   "id": 6712,
   "lib": true,
   "name": "Lanthanum carbonate"
+ },
+ "LaCl3": {
+  "id": 1684,
+  "lib": false
  },
  "LaNO33": {
   "id": 2093,
@@ -6520,6 +6540,10 @@
   "lib": true,
   "name": "Povidone-iodine"
  },
+ "PVapour": {
+  "id": 1687,
+  "lib": false
+ },
  "PY101": {
   "id": 1508,
   "lib": false
@@ -6840,6 +6864,10 @@
   "id": 1242,
   "lib": false
  },
+ "PrCl3": {
+  "id": 1686,
+  "lib": false
+ },
  "PrNCO": {
   "id": 1239,
   "lib": false
@@ -6995,6 +7023,10 @@
  },
  "RaCl2": {
   "id": 151,
+  "lib": false
+ },
+ "RaHg": {
+  "id": 1688,
   "lib": false
  },
  "Rayon": {
@@ -8022,6 +8054,10 @@
  },
  "TiCl4": {
   "id": 217,
+  "lib": false
+ },
+ "TiCl4Vapour": {
+  "id": 1689,
   "lib": false
  },
  "TiN": {

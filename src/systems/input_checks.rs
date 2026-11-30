@@ -84,6 +84,7 @@ use crate::GameData;
 // Sound, keyboard and controller, hover states, saves, credits and achievements.
 mod pages;
 mod polish;
+mod views;
 
 /// The checks drive the mouse's own picking pointer, so hover works as it does for a player.
 /// The real mouse's input to picking is off while they run: a hand on the mouse can't move
@@ -923,6 +924,10 @@ fn sidebar_button(p: ProcessType) -> Target {
                 picker.tiers = tiers;
             }
         }
+        // (a tier list just opened scrolls itself into view first, as a player would wait)
+        if w.resource::<crate::ui::process_toolbar::TierListScroll>().0 > 0 {
+            return None;
+        }
         let e = if on_card { first::<PickFamily>(w, |f| f.0 == fam)? } else { first::<PickVessel>(w, |v| v.0 == p)? };
         point_in(w, e, 0.5, 0.5)
     })
@@ -1546,7 +1551,7 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
                     .iter(w)
                     .filter(|(f, _)| f.0 == "Heat")
                     .flat_map(|(_, c)| c.iter().collect::<Vec<_>>())
-                    .flat_map(|e| w.get::<Children>(e).map(|c| c.iter().collect::<Vec<_>>()).unwrap_or_default())
+                    .filter(|e| w.get::<crate::ui::process_toolbar::PickFamilyName>(*e).is_some())
                     .filter_map(|e| w.get::<Text>(e).map(|t| t.0.clone()))
                     .collect();
                 if names.iter().any(|n| n == "Bloomery") {
@@ -3596,6 +3601,7 @@ pub fn all_checks(world: &mut World) -> Vec<Check> {
     v.extend(polish::weighing_checks(world));
     v.extend(pages::pages_checks());
     v.extend(polish::battery_checks());
+    v.extend(views::views_checks());
     v
 }
 

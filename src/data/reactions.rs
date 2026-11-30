@@ -21,6 +21,10 @@ pub struct Reactions {
     /// Discovery-driven unlocks.
     #[serde(default)]
     pub milestones: Vec<Milestone>,
+    /// Steps whose key changed in an update (a recipe moved to the vessel that really does
+    /// it, or its reactants corrected): (key a save may hold, the step's key now).
+    #[serde(default)]
+    pub moved: Vec<(String, String)>,
 }
 
 /// One column of the tech tree.

@@ -113,6 +113,8 @@ pub struct RecipeDatabase {
     pub canon: HashSet<u32>,
     /// The substances in play that are made and used at once, never kept (note_transients).
     pub transient: HashSet<u32>,
+    /// A step's key from an earlier version -> its key now (Reactions::moved).
+    pub moved: HashMap<String, String>,
 }
 
 impl RecipeDatabase {
@@ -241,6 +243,7 @@ impl RecipeDatabase {
             milestones: authored.milestones.clone(),
             canon,
             transient: HashSet::new(),
+            moved: authored.moved.iter().cloned().collect(),
         }
     }
 

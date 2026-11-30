@@ -1,0 +1,16 @@
+{
+ "Catalysis:191+2499": "Distillation:191+948+2499",
+ "Catalysis:342": "Distillation:300+342",
+ "Catalysis:6492": "Distillation:3299+6492",
+ "Electrolysis:151": "Electrolysis:151+1080",
+ "ElectrolyticCell:2093": "ElectrolyticCell:1684",
+ "ElectrolyticCell:2136": "ElectrolyticCell:1685",
+ "ElectrolyticCell:2260": "ElectrolyticCell:1686",
+ "Flask:242+2097": "Distillation:242+2097",
+ "Flask:2469+2510": "Distillation:2469+2510",
+ "Flask:8+218": "Distillation:8+218",
+ "Heat:162+8605": "Pressurize:162+8605",
+ "Heat:2517+2568": "Pressurize:2517+2568",
+ "Heat:6492": "Distillation:6492",
+ "Heat:8+737": "Pressurize:8+737"
+}

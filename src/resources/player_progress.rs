@@ -95,6 +95,16 @@ impl PlayerProgress {
         self.made.extend(keys);
     }
 
+    /// Steps made under a key an update has since changed (a recipe moved to another vessel,
+    /// or its reactants corrected) count as made under their key now.
+    pub fn carry_moved(&mut self, db: &RecipeDatabase) {
+        let stale: Vec<String> = self.made.iter().filter(|k| db.moved.contains_key(*k)).cloned().collect();
+        for k in stale {
+            self.made.remove(&k);
+            self.made.insert(db.moved[&k].clone());
+        }
+    }
+
     /// How recent each discovery is: higher is newer.
     pub fn recency(&self) -> bevy::platform::collections::HashMap<u32, usize> {
         self.order.iter().enumerate().map(|(i, id)| (*id, i + 1)).collect()
@@ -487,7 +497,10 @@ pub fn load_or_seed_progress_system(
                 unlocks.0.insert(p);
             }
             match &save.made {
-                Some(made) => progress.made = made.iter().cloned().collect(),
+                Some(made) => {
+                    progress.made = made.iter().cloned().collect();
+                    progress.carry_moved(&db);
+                }
                 None => {
                     let u = &unlocks.0;
                     progress.infer_made(&db, |p| u.contains(p));
@@ -671,6 +684,19 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir.join("progress.ron")
+    }
+
+    #[test]
+    fn a_step_made_before_its_recipe_moved_still_counts_as_made() {
+        let mut db = RecipeDatabase::default();
+        db.moved.insert("Heat:8+737".into(), "Pressurize:8+737".into());
+        let mut p = PlayerProgress::default();
+        p.made.insert("Heat:8+737".into());
+        p.made.insert("Mix:1+5".into());
+        p.carry_moved(&db);
+        let mut made: Vec<&String> = p.made.iter().collect();
+        made.sort();
+        assert_eq!(made, vec!["Mix:1+5", "Pressurize:8+737"]);
     }
 
     #[test]

@@ -5,7 +5,7 @@ Curieosity's industrial chemistry, part 2 (see authored_canon.py): the rest of t
 
 from authored_canon import S, R
 from authored_content import E4, E5, E6
-from gen_authored import MIX, HEAT, CAT, PRESS, FLASK, ECELL, CRACKER, HIGHP
+from gen_authored import MIX, HEAT, CAT, PRESS, FLASK, ECELL, CRACKER, HIGHP, DISTIL
 
 # --- intermediates the canon set lacks ---------------------------------------------------
 S(None, "CH2Cl2", "Dichloromethane", "CH2Cl2", "Liquid", "Dichloromethane",
@@ -333,7 +333,7 @@ E5.reactions += [
     R("6PPD", "ADPA4 + MIBK + H2 -> SixPPD + H2O", CAT,
       "4-Aminodiphenylamine reductively aminated with methyl isobutyl ketone.", wiki=66017164, cat="Pt", T=150),
     R("Ortho Nitration", "Toluene + HNO3 -> oNitrotoluene + H2O", CAT,
-      "Toluene nitrated once in mixed acid; the ortho isomer, the larger part, is distilled from the para.",
+      "Toluene nitrated once in mixed acid: the ortho isomer is the larger part of what forms.",
       wiki="2-Nitrotoluene", cat="H2SO4", T=40),
     R("alpha-Methylstyrene", "Cumene -> AMS + H2", CAT,
       "Cumene dehydrogenated over iron oxide, like ethylbenzene to styrene.", wiki=20995816, cat="Fe3O4", T=600),
@@ -354,8 +354,8 @@ E5.reactions += [
       "Sulfur dioxide absorbed in caustic potash.", wiki=13294667),
     R("Calcium Thiosulfate", "Ca(OH)2 + SO2 + S -> CaS2O3 + H2O", MIX,
       "Lime, sulfur dioxide and sulfur.", wiki=4693311),
-    R("Butyric Anhydride", "2 Butyric + AceticAnhydride -> ButyricAnhydride + 2 AcOH", FLASK,
-      "Butyric acid swaps partners with acetic anhydride; acetic acid is distilled off.", wiki=30240135, T=140),
+    R("Butyric Anhydride", "2 Butyric + AceticAnhydride -> ButyricAnhydride + 2 AcOH", DISTIL,
+      "Butyric acid swaps partners with acetic anhydride; distilling the acetic acid off as it forms drives the swap to the end.", wiki=30240135, T=140),
     R("Butylene Oxide", "1-Butene + TBHP -> EpoxyButane + tBuOH", CAT,
       "1-Butene epoxidised by tert-butyl hydroperoxide.", wiki=59088105, cat="MoO3", T=110),
     R("Glycolonitrile", "CH2O + HCN -> Glycolonitrile", FLASK,

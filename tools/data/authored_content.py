@@ -15,7 +15,7 @@ Conventions
 """
 
 from gen_authored import (Sub, R, Milestone, Epoch, MIX, HEAT, COOL, SMELT, DISTIL, ELEC,
-                          LIGHT, CAT, PRESS, POLY)
+                          LIGHT, CAT, PRESS, POLY, COLUMN)
 
 SUBSTANCES = {}
 
@@ -1068,9 +1068,12 @@ E4 = Epoch("Industry", "1850 to 1920", [
     R("Acheson Graphite", "Coke -> Graphite", HEAT,
       "Heated far beyond the carborundum temperature, carbon rearranges into graphite (Acheson, 1896): electrodes, pencils, and later reactor moderators.",
       wiki="Graphite#Synthetic_graphite", T=3000, dh=-2),
-    R("Electric Furnace Phosphorus", "2 PhosphateRock + 6 Sand + 10 Coke -> P4 + 6 Slag + 10 CO", SMELT,
-      "James Readman (1888) smelted phosphate rock with sand and coke in an electric furnace. Phosphorus vapour distils out; far better than boiling urine.",
+    R("Electric Furnace Phosphorus", "2 PhosphateRock + 6 Sand + 10 Coke -> PVapour + 6 Slag + 10 CO", SMELT,
+      "James Readman (1888) smelted phosphate rock with sand and coke in an electric furnace. The phosphorus leaves as vapour with the carbon monoxide: far better than boiling urine.",
       wiki="Phosphorus#Production", T=1500, dh=3000),
+    R("Condensing Phosphorus", "PVapour -> P4", DISTIL,
+      "The furnace gas runs through water sprays: the phosphorus condenses to the white form, kept under water because it catches fire in air.",
+      wiki="Phosphorus#Production", T=44, dh=-60),
     R("Mond's Nickel Carbonyl", "Ni + 4 CO -> NiCO4", HEAT,
       "Carbon monoxide at 50 C picks nickel out of impure metal as a volatile gas, leaving everything else behind.",
       wiki="Mond_process", T=50, dh=-160),
@@ -1116,9 +1119,12 @@ E4 = Epoch("Industry", "1850 to 1920", [
     R("The Curies' Radium", "Pitchblende + 2 HCl -> RaCl2 + Ac + Pa", MIX,
       "Marie and Pierre Curie (1898-1902) dissolved tonnes of pitchblende residue and crystallised it thousands of times to concentrate a tenth of a gram of radium chloride. The same residues later gave up actinium (Debierne, 1899) and protactinium (Hahn and Meitner, 1917).",
       wiki="Radium#History", exact=False, dh=0),
-    R("Radium Metal", "RaCl2 -> Ra + Cl2", ELEC,
-      "Marie Curie and Andre-Louis Debierne electrolysed radium chloride into mercury in 1910 and distilled off the mercury: a white metal that glows and blackens in air.",
+    R("Radium Metal", "RaCl2 + Hg -> RaHg + Cl2", ELEC,
+      "Marie Curie and Andre-Louis Debierne (1910) electrolysed radium chloride onto a mercury cathode: the radium dissolved into the mercury as an amalgam.",
       wiki="Radium#History", dh=880),
+    R("Distilling Off the Mercury", "RaHg -> Ra + Hg", DISTIL,
+      "The amalgam heated in a stream of hydrogen: the mercury distilled away and left radium, a white metal that glows and blackens in air.",
+      wiki="Radium#History", T=700, dh=10),
     R("Polonium", "Pitchblende + HNO3 -> Po", MIX,
       "The Curies' first new element (July 1898), traced by its radioactivity through bismuth fractions of pitchblende and named for Marie's partitioned Poland.",
       wiki="Polonium#History", exact=False, dh=0),
@@ -1320,6 +1326,7 @@ X("Penicillium", "Penicillium Culture", "mixture", "Solid", "A blue-green mould.
 X("Penicillin", "Penicillin G", "C16H18N2O4S", "Solid", "Benzylpenicillin. Alexander Fleming saw mould killing bacteria on a culture plate in 1928; Florey, Chain and Heatley made it a drug in 1940-41. By D-Day there was enough for every Allied soldier.", "Penicillin", id=0)
 X("CornSteep", "Corn Steep Liquor", "mixture", "Aqueous", "The syrupy by-product of starch milling. Added to the fermentation broth in Peoria, it multiplied penicillin yields.", "Corn_steep_liquor", id=0, balance="C")
 L("HSiCl3", "Trichlorosilane", "HSiCl3", "Liquid")
+X("HSiCl3Vapour", "Trichlorosilane Vapour", "HSiCl3", "Gas", "Trichlorosilane boils at 32 C, so it leaves the reactor as a gas, still carrying the boron and phosphorus of the crude silicon until a column takes them out.", "Trichlorosilane", id=0, smiles="Cl[SiH](Cl)Cl", props=("IsTransient",))
 X("Polysilicon", "Polysilicon", "Si", "Solid", "Silicon purified to 99.9999999%, nine nines, by decomposing trichlorosilane on hot rods (the Siemens process, 1950s).", "Polycrystalline_silicon", id=0, color="#5a6070")
 X("Wafer", "Silicon Wafer", "Si", "Solid", "A slice of a single crystal of silicon, pulled from the melt by the Czochralski method. Every chip starts as one.", "Wafer_(electronics)", id=0, color="#6a7488")
 X("PSi", "p-Type Silicon", "Si(B)", "Solid", "Silicon doped with a trace of boron: each boron leaves a 'hole' that carries current.", "Extrinsic_semiconductor", id=0, balance="Si")
@@ -1365,7 +1372,7 @@ E5 = Epoch("Modern", "1920 to 1970", [
       "Propane burns hot and clean; bottled, it brought gas cooking to places with no gas main.",
       wiki="Propane", dh=-2220),
     R("Methanol Synthesis", "CO + 2 H2 -> Methanol", PRESS,
-      "BASF (1923) made methanol from syngas over zinc and chromium oxides at 200 atmospheres, ending wood distillation as its source.",
+      "BASF (1923) made methanol from syngas over zinc and chromium oxides at 200 atmospheres: wood alcohol no longer had to come from charcoal kilns.",
       wiki="Methanol#Production", T=300, P=200, dh=-91),
     R("Steam Reforming", "Methane + H2O -> CO + 3 H2", CAT,
       "Natural gas and steam over nickel give syngas: the source of most of the world's hydrogen and ammonia since the 1930s.",
@@ -1485,9 +1492,12 @@ E5 = Epoch("Modern", "1920 to 1970", [
     R("PVA Glue", "VinylAcetate -> PVAc", POLY,
       "Vinyl acetate polymerised in water: white glue.",
       wiki="Polyvinyl_acetate", T=70, dh=-88),
-    R("Kroll Chlorination", "TiO2 + 2 Cl2 + 2 Coke -> TiCl4 + 2 CO", HEAT,
-      "Rutile and coke heated in chlorine give titanium tetrachloride, purified by distillation.",
+    R("Kroll Chlorination", "TiO2 + 2 Cl2 + 2 Coke -> TiCl4Vapour + 2 CO", HEAT,
+      "Rutile and coke heated in chlorine: titanium tetrachloride boils at 136 C, so it leaves the chlorinator as vapour with the carbon monoxide.",
       wiki="Kroll_process", T=1000, dh=-80),
+    R("Condensing Titanium Tetrachloride", "TiCl4Vapour -> TiCl4", DISTIL,
+      "The chlorinator's vapour condensed and distilled: a colourless liquid that fumes in moist air, pure enough for the Kroll process.",
+      wiki="Titanium_tetrachloride#Production", T=136, dh=-38),
     R("Kroll Titanium", "TiCl4 + 2 Mg -> Ti + 2 MgCl2", SMELT,
       "William Kroll (1940) reduced titanium tetrachloride with molten magnesium under argon. Titanium sponge became the light, strong metal of jet engines and spy planes.",
       wiki="Kroll_process", T=850, dh=-480),
@@ -1592,9 +1602,12 @@ E5 = Epoch("Modern", "1920 to 1970", [
     R("Metallurgical Silicon", "Sand + 2 Coke -> Si + 2 CO", SMELT,
       "Quartz reduced with carbon in an arc furnace gives 98% silicon for aluminium alloys and silicones.",
       wiki="Silicon#Production", T=1900, dh=690),
-    R("Trichlorosilane", "Si + 3 HCl -> HSiCl3 + H2", HEAT,
-      "Crude silicon and hydrogen chloride give trichlorosilane, which can be distilled extremely pure.",
+    R("Trichlorosilane", "Si + 3 HCl -> HSiCl3Vapour + H2", HEAT,
+      "Crude silicon and hydrogen chloride give trichlorosilane, which leaves the reactor as vapour.",
       wiki="Trichlorosilane", T=300, dh=-140),
+    R("Purifying Trichlorosilane", "HSiCl3Vapour -> HSiCl3", COLUMN,
+      "Condensed and distilled through tall columns until its boron and phosphorus are down to parts per billion: the feed for the Siemens process.",
+      wiki="Trichlorosilane", T=32, dh=-27),
     R("Siemens Process", "HSiCl3 + H2 -> Polysilicon + 3 HCl", HEAT,
       "Trichlorosilane and hydrogen decompose on silicon rods heated to 1100 C, growing them into hyper-pure polysilicon.",
       wiki="Polycrystalline_silicon#Siemens_process", T=1100, dh=200),
@@ -1978,6 +1991,7 @@ RAW("Ants", "Red Ants", "Wood ants spray formic acid in defence. John Ray distil
 RAW("Butter", "Butter", "Mostly milk fat, whose short-chain acids (butyric, caproic) give rancid butter its smell.", "Butter", "#f8e080")
 RAW("Gelatin", "Gelatin", "Boiled-down collagen from bones and skin. Henri Braconnot (1820) boiled it with sulfuric acid and got a sweet crystalline substance: glycine.", "Gelatin", "#f0e0b0")
 RAW("Cheese", "Cheese", "Concentrated milk protein, casein. Proust found leucine in it (1818); Liebig found tyrosine, from the Greek tyros, cheese (1846).", "Cheese", "#f0c850")
+X("CaseinHydrolysate", "Casein Hydrolysate", "mixture", "Liquid", "Casein boiled in acid until its chains fall apart: a brown solution of some twenty amino acids, too alike to crystallise apart.", "Protein_hydrolysate", id=0, balance="C", color="#a07840")
 RAW("Asparagus", "Asparagus Juice", "Vauquelin and Robiquet (1806) crystallised asparagine from it: the first amino acid ever isolated.", "Asparagus", "#78a048", state="Liquid")
 RAW("WillowBark", "Willow Bark", "Chewed for pain and fever since ancient Sumer and Egypt; Edward Stone reported its effect on agues to the Royal Society in 1763.", "Willow#Medicinal_uses", "#8a7050")
 RAW("Cinchona", "Cinchona Bark", "Jesuits' bark from the Andes, the only remedy for malaria for three centuries.", "Cinchona", "#a0502a")
@@ -2109,6 +2123,13 @@ L("NdNO33", "Neodymium nitrate", "Nd(NO3)3", "Solid")
 L("La2CO33", "Lanthanum carbonate", "La2(CO3)3", "Solid")
 L("Ce2CO33", "Cerium carbonate", "Ce2(CO3)3", "Solid")
 L("Pr6O11", "Praseodymium oxide (Pr6O11)", "Pr6O11", "Solid", name="Praseodymium Oxide", rename=True)
+X("LaCl3", "Lanthanum(III) Chloride", "LaCl3", "Solid", "A white salt that draws water out of the air. Melted, it conducts: Hillebrand and Norton (1875) passed a current through it and got the first lanthanum metal.", "Lanthanum(III)_chloride", id=0, smiles="Cl[La](Cl)Cl")
+X("CeCl3", "Cerium(III) Chloride", "CeCl3", "Solid", "Cerium's chloride: the fused salt gives the metal on electrolysis, and in organic chemistry it tames Grignard reagents (the Luche reduction).", "Cerium(III)_chloride", id=0, smiles="Cl[Ce](Cl)Cl")
+X("PrCl3", "Praseodymium(III) Chloride", "PrCl3", "Solid", "A blue-green salt, the colour of praseodymium's 'green twin' name. Fused, it gives the metal on electrolysis.", "Praseodymium(III)_chloride", id=0, smiles="Cl[Pr](Cl)Cl")
+X("PVapour", "Phosphorus Vapour", "P4", "Gas", "White phosphorus boils at 280 C; from an electric furnace at 1,500 C it comes off as P4 molecules in the gas, and catches fire the moment it meets air.", "Phosphorus#Production", id=0, smiles="P12P3P1P23", props=("IsTransient",))
+X("RaHg", "Radium Amalgam", "RaHg", "Liquid", "Radium dissolved in the mercury of an electrolysis cell's cathode. In air it would tarnish at once; Curie and Debierne took it straight on to distillation.", "Radium#History", id=0, smiles="[Ra].[Hg]", props=("IsTransient", "IsRadioactive"))
+X("TiCl4Vapour", "Titanium Tetrachloride Vapour", "TiCl4", "Gas", "Titanium tetrachloride as it leaves a chlorinator at 1,000 C: a gas with the furnace's iron and vanadium chlorides still in it.", "Titanium_tetrachloride", id=0, smiles="Cl[Ti](Cl)(Cl)Cl", props=("IsTransient",))
+X("ChlorideVapours", "Zirconium and Silicon Chloride Vapours", "ZrCl4/SiCl4", "Gas", "What comes off zircon heated in chlorine with carbon: the tetrachlorides of both its metals, as one hot gas.", "Zirconium(IV)_chloride", id=0, smiles="Cl[Zr](Cl)(Cl)Cl.Cl[Si](Cl)(Cl)Cl", balance="ZrSiCl8", props=("IsTransient",))
 X("Didymium", "Didymium", "(Pr,Nd)(NO3)3", "Solid", "Mosander's 'twin' of lanthanum (1841), accepted as an element for 44 years, until Carl Auer von Welsbach split it into praseodymium ('green twin') and neodymium ('new twin').", "Didymium", id=0, balance="PrN3O9", color="#b0a0c0")
 X("Erbia", "Erbia", "Er2O3", "Solid", "Mosander's rose-pink earth from yttria (1843), which itself hid holmium and thulium.", "Erbium#History", id=0, color="#f0b0c0")
 X("Terbia", "Terbia", "Tb4O7", "Solid", "A dark earth Mosander separated from yttria (1843); Lecoq de Boisbaudran later pulled dysprosium ('hard to get at') out of it with 32 precipitations.", "Terbium#History", id=0, color="#5a4030")
@@ -2225,7 +2246,7 @@ E3.reactions += [
       "Cheese curd boiled with sulfuric acid breaks into its amino acids: leucine (Proust, 1818) and tyrosine (Liebig, 1846, named from the Greek for cheese) crystallise out.",
       wiki="Tyrosine#History", exact=False),
     R("The First Amino Acid", "Asparagus -> Asparagine", COOL,
-      "Vauquelin and Robiquet (1806) evaporated asparagus juice and crystals of asparagine grew out: the first amino acid discovered.",
+      "Vauquelin and Robiquet (1806) set aside asparagus juice that had been boiled down to a thick extract; as it stood and cooled, crystals of asparagine grew out of it: the first amino acid discovered.",
       wiki="Asparagine#History", exact=False),
     R("Leroux's Salicin", "WillowBark + H2O -> Salicin", HEAT,
       "Henri Leroux (1828) boiled willow bark and crystallised its bitter principle.",
@@ -2255,7 +2276,7 @@ E3.reactions += [
       "August Vogel (1820) extracted the sweet-smelling crystals from tonka beans.",
       wiki="Coumarin#History", exact=False),
     R("Oil of Bitter Almonds", "BitterAlmonds + H2O -> Benzaldehyde + HCN", DISTIL,
-      "Water and enzymes release benzaldehyde, and prussic acid with it, from bitter almonds.",
+      "Crushed bitter almonds steeped in water: enzymes release benzaldehyde, and prussic acid with it, and both steam-distil over together.",
       wiki="Benzaldehyde#History", exact=False),
     R("Liebig's Benzoic Acid", "2 Benzaldehyde + O2 -> 2 BenzoicAcid", MIX,
       "Liebig and Wohler (1832) noticed oil of bitter almonds left in air slowly turned to crystals of benzoic acid.",
@@ -2299,9 +2320,12 @@ E3.reactions += [
     R("Thorium Metal", "ThO2 + 2 Ca -> Th + 2 CaO", SMELT,
       "Calcium strips the oxygen from thoria.",
       wiki="Thorium#Production", T=1000, dh=-100),
-    R("Klaproth's Zirconia", "Zircon + 4 Cl2 + 4 Coke -> ZrCl4 + SiCl4 + 4 CO", HEAT,
-      "Zircon chlorinated with carbon gives zirconium and silicon tetrachlorides, separated by distillation. Klaproth found zirconia in zircon in 1789.",
+    R("Klaproth's Zirconia", "Zircon + 4 Cl2 + 4 Coke -> ChlorideVapours + 4 CO", HEAT,
+      "Zircon chlorinated with carbon: zirconium and silicon tetrachlorides leave the furnace together as vapour. Klaproth found zirconia in zircon in 1789.",
       wiki="Zirconium#History", T=1000, dh=-200),
+    R("Parting the Chlorides", "ChlorideVapours -> ZrCl4 + SiCl4", DISTIL,
+      "Condensed, the two part easily: silicon tetrachloride boils at 57 C, while zirconium tetrachloride stays a solid until it sublimes at 331 C.",
+      wiki="Zirconium(IV)_chloride", T=60, dh=-60),
     R("Vanadium Pentoxide", "Vanadinite + SodaAsh -> V2O5", HEAT,
       "Roasting vanadinite with soda and leaching gives vanadium pentoxide.",
       wiki="Vanadium(V)_oxide", exact=False),
@@ -2364,15 +2388,24 @@ E4.reactions += [
     R("Cerium Carbonate", "2 CeNO33 + 3 SodaAsh -> Ce2CO33 + 6 NaNO3", MIX,
       "Cerium carbonate, the usual starting point for cerium oxide polishing powders.",
       wiki="Cerium(III)_carbonate", dh=-50),
-    R("Lanthanum Metal", "LaNO33 -> La", ELEC,
+    R("Lanthanum Chloride", "La2CO33 + 6 HCl -> 2 LaCl3 + 3 CO2 + 3 H2O", MIX,
+      "Lanthanum carbonate fizzes away in hydrochloric acid, leaving the chloride.",
+      wiki="Lanthanum(III)_chloride", dh=-60),
+    R("Cerium Chloride", "Ce2CO33 + 6 HCl -> 2 CeCl3 + 3 CO2 + 3 H2O", MIX,
+      "Cerium carbonate dissolved in hydrochloric acid gives cerium(III) chloride.",
+      wiki="Cerium(III)_chloride", dh=-60),
+    R("Praseodymium Chloride", "Pr6O11 + 22 HCl -> 6 PrCl3 + 11 H2O + 2 Cl2", MIX,
+      "The dark oxide dissolves in hot hydrochloric acid; the praseodymium in it that is +4 frees chlorine as it drops to +3.",
+      wiki="Praseodymium(III)_chloride", dh=-150),
+    R("Lanthanum Metal", "2 LaCl3 -> 2 La + 3 Cl2", ELEC,
       "Hillebrand and Norton (1875) electrolysed fused rare-earth chlorides for the first rare-earth metals.",
-      wiki="Lanthanum#History", exact=False),
-    R("Cerium Metal", "CeNO33 -> Ce", ELEC,
-      "Cerium metal, pyrophoric when scratched: alloyed with iron it is the flint in every lighter.",
-      wiki="Cerium#Applications", exact=False),
-    R("Praseodymium Metal", "PrNO33 -> Pr", ELEC,
-      "Praseodymium, the 'green twin', colours yellow glass and the goggles of glassblowers.",
-      wiki="Praseodymium", exact=False),
+      wiki="Lanthanum#History", T=900, dh=2140),
+    R("Cerium Metal", "2 CeCl3 -> 2 Ce + 3 Cl2", ELEC,
+      "Fused cerium chloride electrolysed: a metal pyrophoric when scratched, which alloyed with iron is the flint in every lighter.",
+      wiki="Cerium#Applications", T=850, dh=2100),
+    R("Praseodymium Metal", "2 PrCl3 -> 2 Pr + 3 Cl2", ELEC,
+      "Fused praseodymium chloride electrolysed. Praseodymium, the 'green twin', colours yellow glass and the goggles of glassblowers.",
+      wiki="Praseodymium", T=850, dh=2120),
     R("Cleve's Holmium and Thulium", "Erbia + Ca -> Er + Ho + Tm", SMELT,
       "Per Teodor Cleve (1879) split two more earths from erbia: holmia (for Stockholm) and thulia (for Thule).",
       wiki="Holmium#History", exact=False),
@@ -2764,8 +2797,10 @@ E3.reactions += [
 E4.reactions += [
     R("Huber's Nicotinic Acid", "Nicotine + HNO3 -> NicotinicAcid", HEAT,
       "Hugo Weidel and C. Huber (1867-73) oxidised nicotine to nicotinic acid. Seventy years later it was found to be vitamin B3 and to cure pellagra.", wiki="Niacin#History", exact=False),
-    R("Fischer's Casein Hydrolysis", "Cheese + HCl -> Valine + Proline + Lysine + Isoleucine + GlutamicAcid", HEAT,
-      "Emil Fischer (1901) hydrolysed casein with acid and separated its amino acids as esters by distillation, finding proline and valine.", wiki="Proline#History", exact=False),
+    R("Fischer's Casein Hydrolysis", "Cheese + HCl -> CaseinHydrolysate", HEAT,
+      "Emil Fischer (1901) boiled casein, the protein of cheese curd, in hydrochloric acid until it fell apart into its amino acids.", wiki="Proline#History", exact=False),
+    R("Fischer's Ester Distillation", "CaseinHydrolysate + Ethanol -> Valine + Proline + Lysine + Isoleucine + GlutamicAcid", COLUMN,
+      "Fischer turned the amino acids into their ethyl esters, which boil where the acids would only char, and fractionally distilled them under vacuum: proline and valine were among those he found.", wiki="Proline#History", exact=False),
     R("Morner's Cysteine", "Horn + HCl -> Cysteine + Threonine", HEAT,
       "Karl Morner (1899) found cystine, two cysteines linked by sulfur, in hydrolysed horn.", wiki="Cysteine#History", exact=False),
     R("Ikeda's Umami", "Kombu + H2O -> MSG", HEAT,
@@ -3157,10 +3192,10 @@ LAB_INORGANIC = [
       'Calamine fizzes in stearic acid, giving off carbon dioxide and leaving zinc stearate.',
       wiki='https://en.wikipedia.org/?curid=5024939'),
     R('Cadmium nitrate', 'CdO + 2 HNO3 -> Cd(NO3)2 + H2O', MIX,
-      'Cadmium Oxide dissolves in nitric acid, and the solution leaves cadmium nitrate as it evaporates.',
+      'Cadmium Oxide dissolves in nitric acid, giving cadmium nitrate.',
       wiki='https://en.wikipedia.org/?curid=5401424'),
     R('Cupric nitrate', 'CuO + 2 HNO3 -> Cu(NO3)2 + H2O', MIX,
-      'Copper(II) Oxide dissolves in nitric acid, and the solution leaves cupric nitrate as it evaporates.',
+      'Copper(II) Oxide dissolves in nitric acid, giving cupric nitrate.',
       wiki='https://en.wikipedia.org/?curid=556263'),
     R('Ferrous sulfate', 'Fe + H2SO4 -> FeSO4 + H2', MIX,
       'Iron dissolves in sulfuric acid with a stream of hydrogen bubbles, leaving ferrous sulfate.',
@@ -3169,28 +3204,28 @@ LAB_INORGANIC = [
       'Iron dissolves in acetic acid with a stream of hydrogen bubbles, leaving ferrous acetate.',
       wiki='https://en.wikipedia.org/?curid=3059513'),
     R('Ferric nitrate', 'Hematite + 6 HNO3 -> 2 Fe(NO3)3 + 3 H2O', MIX,
-      'Hematite dissolves in nitric acid, and the solution leaves ferric nitrate as it evaporates.',
+      'Hematite dissolves in nitric acid, giving ferric nitrate.',
       wiki='https://en.wikipedia.org/?curid=5401557'),
     R('Nickel nitrate', 'NiO + 2 HNO3 -> Ni(NO3)2 + H2O', MIX,
-      'Nickel(II) Oxide dissolves in nitric acid, and the solution leaves nickel nitrate as it evaporates.',
+      'Nickel(II) Oxide dissolves in nitric acid, giving nickel nitrate.',
       wiki='https://en.wikipedia.org/?curid=5901542'),
     R('Nickel acetate', 'NiO + 2 AcOH -> Ni(C2H3O2)2 + H2O', MIX,
-      'Nickel(II) Oxide dissolves in acetic acid, and the solution leaves nickel acetate as it evaporates.',
+      'Nickel(II) Oxide dissolves in acetic acid, giving nickel acetate.',
       wiki='https://en.wikipedia.org/wiki/2C-iBu'),
     R('Cobalt diacetate', 'CoO + 2 AcOH -> Co(C2H3O2)2 + H2O', MIX,
-      'Cobalt(II) Oxide dissolves in acetic acid, and the solution leaves cobalt diacetate as it evaporates.',
+      'Cobalt(II) Oxide dissolves in acetic acid, giving cobalt diacetate.',
       wiki='https://en.wikipedia.org/?curid=19624360'),
     R('Cobalt stearate', 'CoO + 2 StearicAcid -> Co(C18H35O2)2 + H2O', MIX,
-      'Cobalt(II) Oxide dissolves in stearic acid, and the solution leaves cobalt stearate as it evaporates.',
+      'Cobalt(II) Oxide dissolves in stearic acid, giving cobalt stearate.',
       wiki='https://en.wikipedia.org/?curid=73047762'),
     R('Aluminum sulfate', '2 AlOH3 + 3 H2SO4 -> Al2(SO4)3 + 6 H2O', MIX,
-      'Aluminium Hydroxide dissolves in sulfuric acid, and the solution leaves aluminum sulfate as it evaporates.',
+      'Aluminium Hydroxide dissolves in sulfuric acid, giving aluminum sulfate.',
       wiki='https://en.wikipedia.org/?curid=2035853'),
     R('Aluminum nitrate', 'AlOH3 + 3 HNO3 -> Al(NO3)3 + 3 H2O', MIX,
-      'Aluminium Hydroxide dissolves in nitric acid, and the solution leaves aluminum nitrate as it evaporates.',
+      'Aluminium Hydroxide dissolves in nitric acid, giving aluminum nitrate.',
       wiki='https://en.wikipedia.org/?curid=3809994'),
     R('Aluminum fluoride', 'AlOH3 + 3 HF -> AlF3 + 3 H2O', MIX,
-      'Aluminium Hydroxide dissolves in hydrofluoric acid, and the solution leaves aluminum fluoride as it evaporates.',
+      'Aluminium Hydroxide dissolves in hydrofluoric acid, giving aluminum fluoride.',
       wiki='https://en.wikipedia.org/?curid=5021571'),
     R('Stannous sulfate', 'Sn + H2SO4 -> SnSO4 + H2', MIX,
       'Tin dissolves in sulfuric acid with a stream of hydrogen bubbles, leaving stannous sulfate.',

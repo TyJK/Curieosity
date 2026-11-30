@@ -518,6 +518,32 @@ fn art_and_icons_are_on_disk() {
 }
 
 #[test]
+fn a_recipe_that_says_it_distils_runs_in_a_still() {
+    // a step's words describe what its own vessel does: distilling something off or out
+    // happens in a still or a column (or a link carries the vapour to one)
+    let c = content();
+    let stills = ["Distillation", "Column", "AirLiquefier", "Cryostat"];
+    let bad: Vec<String> =
+        c.db.authored
+            .iter()
+            .filter(|r| r.description.as_deref().is_some_and(|d| d.to_lowercase().contains("distil")))
+            .filter(|r| !stills.contains(&format!("{:?}", r.process).as_str()))
+            .map(|r| format!("{} {} ({:?})", r.id, r.name, r.process))
+            .collect();
+    assert!(bad.is_empty(), "recipes that say they distil but run elsewhere: {bad:?}");
+}
+
+#[test]
+fn moved_steps_lead_to_steps_that_exist() {
+    let c = content();
+    let live: HashSet<String> = c.db.authored.iter().map(|r| r.key()).collect();
+    for (old, new) in &c.authored.moved {
+        assert!(live.contains(new), "{old} moved to {new}, which no step has");
+        assert!(!live.contains(old), "{old} is moved, but a step still has it");
+    }
+}
+
+#[test]
 fn every_compound_in_play_has_a_structure_picture() {
     let c = content();
     let dir = root().join("assets/structures");

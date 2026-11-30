@@ -133,6 +133,7 @@ pub fn run() -> AppExit {
         .init_resource::<crate::ui::tech_tree::TechLayout>()
         .init_resource::<crate::ui::tech_tree::TreeReveal>()
         .init_resource::<crate::ui::tech_tree::TechZoom>()
+        .init_resource::<crate::ui::tech_tree::TechSearch>()
         .init_resource::<settings::SettingsUi>()
         .insert_resource(settings::FitInterface(autoplay.as_ref().is_some_and(|c| c.fit_screen)))
         .insert_resource(settings::ScaleOverride(autoplay.as_ref().and_then(|c| c.scale)))
@@ -267,6 +268,7 @@ pub fn run() -> AppExit {
                 crate::ui::tech_tree::tech_legend_system,
                 crate::ui::tech_tree::tech_goal_system,
                 populate_tech_views_system,
+                crate::ui::tech_tree::tech_search_system,
                 crate::ui::tech_tree::tech_graph_window_system,
                 crate::ui::tech_tree::tech_list_window_system,
                 tech_node_click_system,
